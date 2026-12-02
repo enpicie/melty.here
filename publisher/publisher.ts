@@ -3,9 +3,10 @@
  * record of teatime's DynamoDB stream (KEYS_ONLY: the records say only which item changed,
  * so it ignores them, rescans the whole small table and republishes everything) and on demand.
  *
- *   meltyhere-public  / events.json   what the page reads; served as a static file
- *   meltyhere-private / invites.json  Discord invites by event id; read only by the
- *                                     invite endpoint (server/invite.ts)
+ * into one private R2 bucket (melty-here), never public itself:
+ *   events.json    what the page reads; the site's Worker serves it at /events.json
+ *   invites.json   Discord invites by event id; read only by the invite endpoint
+ *                  (server/invite.ts), never served
  *
  * The conversion is src/shared/publish.ts, the one the dev site and the tests run.
  *
@@ -18,8 +19,8 @@ export const EVENTS_KEY = "events.json";
 export const INVITES_KEY = "invites.json";
 
 export interface PublisherConfig {
-  publicBucket: string;
-  privateBucket: string;
+  /** The private R2 bucket both files go in. */
+  bucket: string;
 }
 
 export interface PutOptions {
@@ -53,9 +54,9 @@ export async function runPublisher(deps: PublisherDeps, config: PublisherConfig,
   const { file, invites, skipped } = publish(items, now);
   const summary: PublishSummary = { dryRun, items: items.length, events: file.events.length, skipped, invites: Object.keys(invites).length };
   if (!dryRun) {
-    await deps.put(config.privateBucket, INVITES_KEY, JSON.stringify(invites), { contentType: "application/json; charset=utf-8", cacheControl: "no-store" });
-    // A minute's cache: an edit reaches visitors within about a minute.
-    await deps.put(config.publicBucket, EVENTS_KEY, JSON.stringify(file), { contentType: "application/json; charset=utf-8", cacheControl: "public, max-age=60" });
+    await deps.put(config.bucket, INVITES_KEY, JSON.stringify(invites), { contentType: "application/json; charset=utf-8", cacheControl: "no-store" });
+    // A minute's cache (the Worker passes it on): an edit reaches visitors within about a minute.
+    await deps.put(config.bucket, EVENTS_KEY, JSON.stringify(file), { contentType: "application/json; charset=utf-8", cacheControl: "public, max-age=60" });
   }
   deps.log(`[publisher] ${dryRun ? "dry run: nothing written; " : ""}scanned ${summary.items} item(s); ${summary.events} event(s) published, ${summary.skipped} left out by the rules, ${summary.invites} invite(s) kept private`);
   return summary;

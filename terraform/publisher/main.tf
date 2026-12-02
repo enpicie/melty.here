@@ -1,4 +1,5 @@
-# The publisher: teatime's table -> events.json and invites.json in Cloudflare R2, on every
+# The publisher: teatime's table -> events.json and invites.json in one private Cloudflare R2
+# bucket (the site's Worker serves events.json from it, never invites.json), on every
 # change to the table (its DynamoDB stream) and on demand. Code: publisher/ (esbuild bundle).
 
 data "aws_s3_bucket" "lambda_bucket" {
@@ -48,8 +49,7 @@ resource "aws_lambda_function" "publisher" {
       TABLE_NAME        = var.events_table_name
       TABLE_REGION      = var.aws_region
       R2_SECRET_ID      = aws_secretsmanager_secret.r2.arn
-      R2_PUBLIC_BUCKET  = var.r2_public_bucket
-      R2_PRIVATE_BUCKET = var.r2_private_bucket
+      R2_BUCKET         = var.r2_bucket
     }
   }
 

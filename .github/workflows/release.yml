@@ -25,8 +25,7 @@ jobs:
       node_runtime: ${{ steps.vars.outputs.node_runtime }}
       lambda_architecture: ${{ steps.vars.outputs.lambda_architecture }}
       events_table_name: ${{ steps.vars.outputs.events_table_name }}
-      r2_public_bucket: ${{ steps.vars.outputs.r2_public_bucket }}
-      r2_private_bucket: ${{ steps.vars.outputs.r2_private_bucket }}
+      r2_bucket: ${{ steps.vars.outputs.r2_bucket }}
       r2_secret_name: ${{ steps.vars.outputs.r2_secret_name }}
     steps:
       - uses: actions/checkout@v4
@@ -41,8 +40,7 @@ jobs:
           echo "node_runtime=$NODE_RUNTIME" >> $GITHUB_OUTPUT
           echo "lambda_architecture=$LAMBDA_ARCHITECTURE" >> $GITHUB_OUTPUT
           echo "events_table_name=$EVENTS_TABLE_NAME" >> $GITHUB_OUTPUT
-          echo "r2_public_bucket=$R2_PUBLIC_BUCKET" >> $GITHUB_OUTPUT
-          echo "r2_private_bucket=$R2_PRIVATE_BUCKET" >> $GITHUB_OUTPUT
+          echo "r2_bucket=$R2_BUCKET" >> $GITHUB_OUTPUT
           echo "r2_secret_name=$R2_SECRET_NAME" >> $GITHUB_OUTPUT
 
   test:
@@ -62,8 +60,7 @@ jobs:
       node_version: ${{ needs.config.outputs.node_runtime }}
       lambda_architecture: ${{ needs.config.outputs.lambda_architecture }}
       events_table_name: ${{ needs.config.outputs.events_table_name }}
-      r2_public_bucket: ${{ needs.config.outputs.r2_public_bucket }}
-      r2_private_bucket: ${{ needs.config.outputs.r2_private_bucket }}
+      r2_bucket: ${{ needs.config.outputs.r2_bucket }}
       r2_secret_name: ${{ needs.config.outputs.r2_secret_name }}
       app_version: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
     secrets:

@@ -1,5 +1,5 @@
 /**
- * The invite endpoint (server/invite.ts, routed by worker/index.ts), with R2 and
+ * The invite endpoint (server/invite.ts, routed by server/site.ts), with R2 and
  * Turnstile faked: what it hands out, and every way it refuses.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ function env(invites: unknown = INVITES, secret = "test-secret"): InviteEnv & { 
   return {
     reads,
     TURNSTILE_SECRET_KEY: secret,
-    INVITES: {
+    DATA: {
       get: async (key: string) => {
         reads.push(key);
         return invites === null ? null : { text: async () => (typeof invites === "string" ? invites : JSON.stringify(invites)) };

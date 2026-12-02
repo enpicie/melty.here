@@ -35,13 +35,8 @@ variable "events_table_name" {
   type        = string
 }
 
-variable "r2_public_bucket" {
-  description = "R2 bucket for events.json (public, served as a static file)"
-  type        = string
-}
-
-variable "r2_private_bucket" {
-  description = "R2 bucket for invites.json (private, read only by the invite endpoint)"
+variable "r2_bucket" {
+  description = "The private R2 bucket for events.json and invites.json (the site's Worker serves events.json from it; invites.json only to the invite endpoint)"
   type        = string
 }
 

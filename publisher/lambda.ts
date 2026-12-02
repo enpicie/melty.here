@@ -14,7 +14,7 @@
  *   TABLE_NAME, TABLE_REGION        teatime's table
  *   R2_SECRET_ID                    Secrets Manager secret: JSON {account_id, access_key_id,
  *                                   secret_access_key}, an R2 API token scoped to the buckets
- *   R2_PUBLIC_BUCKET, R2_PRIVATE_BUCKET
+ *   R2_BUCKET                       the private bucket both files go in
  */
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -91,7 +91,7 @@ export async function handler(event: unknown): Promise<PublishSummary> {
       },
       log: (line) => console.log(line),
     },
-    { publicBucket: env("R2_PUBLIC_BUCKET"), privateBucket: env("R2_PRIVATE_BUCKET") },
+    { bucket: env("R2_BUCKET") },
     Date.now(),
     dryRun,
   );

@@ -9,7 +9,7 @@ import { parseR2Secret } from "../publisher/lambda.ts";
 import { EVENTS_KEY, INVITES_KEY, runPublisher, type PutOptions } from "../publisher/publisher.ts";
 
 const NOW = Date.parse("2026-12-01T18:00:00Z");
-const CONFIG = { publicBucket: "pub", privateBucket: "priv" };
+const CONFIG = { bucket: "melty-here" };
 
 function fakes() {
   const writes: { bucket: string; key: string; body: string; options: PutOptions }[] = [];
@@ -26,10 +26,10 @@ function fakes() {
 }
 
 describe("runPublisher", () => {
-  it("writes the invites privately first, then the public events file", async () => {
+  it("writes the invites first, then the events file, both to the private bucket", async () => {
     const { deps, writes } = fakes();
     const summary = await runPublisher(deps, CONFIG, NOW, false);
-    expect(writes.map((write) => `${write.bucket}/${write.key}`)).toEqual([`priv/${INVITES_KEY}`, `pub/${EVENTS_KEY}`]);
+    expect(writes.map((write) => `${write.bucket}/${write.key}`)).toEqual([`melty-here/${INVITES_KEY}`, `melty-here/${EVENTS_KEY}`]);
     expect(summary).toEqual({ dryRun: false, items: 13, events: 9, skipped: 4, invites: 4 });
 
     const [invites, events] = writes;

@@ -35,12 +35,8 @@ on:
         description: teatime's DynamoDB table, whose stream triggers the publisher
         required: true
         type: string
-      r2_public_bucket:
-        description: R2 bucket for events.json
-        required: true
-        type: string
-      r2_private_bucket:
-        description: R2 bucket for invites.json
+      r2_bucket:
+        description: The private R2 bucket for events.json and invites.json
         required: true
         type: string
       r2_secret_name:
@@ -136,6 +132,5 @@ jobs:
             TF_VAR_node_runtime=${{ inputs.node_version }}
             TF_VAR_architecture=${{ inputs.lambda_architecture }}
             TF_VAR_events_table_name=${{ inputs.events_table_name }}
-            TF_VAR_r2_public_bucket=${{ inputs.r2_public_bucket }}
-            TF_VAR_r2_private_bucket=${{ inputs.r2_private_bucket }}
+            TF_VAR_r2_bucket=${{ inputs.r2_bucket }}
             TF_VAR_r2_secret_name=${{ inputs.r2_secret_name }}

@@ -1,6 +1,6 @@
 /**
  * The invite endpoint's logic (POST /api/invite), kept apart from the Worker that routes to it
- * (worker/index.ts) so it is tested without Cloudflare.
+ * (server/site.ts) so it is tested without Cloudflare.
  *
  * A visitor's browser sends {"id": "<event id>", "token": "<Turnstile token>"}. The token is
  * checked with Cloudflare first; only then is that one event's invite read from the private
@@ -15,13 +15,13 @@
 import { discordInviteCode } from "../src/shared/events.ts";
 
 /** The slice of Cloudflare's R2 binding this uses. */
-export interface InvitesBucket {
+export interface DataBucket {
   get(key: string): Promise<{ text(): Promise<string> } | null>;
 }
 
 export interface InviteEnv {
-  /** R2 binding to the private bucket (meltyhere-private). */
-  INVITES: InvitesBucket;
+  /** R2 binding to the private bucket (melty-here) the publisher writes to. */
+  DATA: DataBucket;
   /** Turnstile secret key (a Pages secret). */
   TURNSTILE_SECRET_KEY: string;
 }
@@ -72,7 +72,7 @@ export async function handleInvite(request: Request, env: InviteEnv, verify: Ver
 
   let invites: Record<string, unknown>;
   try {
-    const object = await env.INVITES.get(INVITES_KEY);
+    const object = await env.DATA.get(INVITES_KEY);
     if (!object) return json(503, { error: "Invites aren't available yet." });
     invites = JSON.parse(await object.text()) as Record<string, unknown>;
   } catch {
