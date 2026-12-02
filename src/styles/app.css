@@ -112,3 +112,25 @@
 @media (max-width: 560px) {
   .subgroup-label { font-size: 14px; }
 }
+
+/* ---- the site's links: Locals (findmyfgc.cc) and Info (components/SiteLinks.tsx) ----
+   Desktop: at the right end of the game tabs' row, quieter than the tabs (outlined, muted,
+   smaller), so the game choice stays the first thing read. Phones: the tab row is the two
+   games only, and the links are full-width buttons after the events instead. */
+.board-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.site-links { display: flex; gap: 8px; }
+.site-links-bar { align-self: center; padding-bottom: 6px; }
+.site-link {
+  display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px;
+  font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: .12em;
+  text-transform: uppercase; text-decoration: none; color: var(--muted); cursor: pointer;
+  background: var(--stage); border: 1px solid var(--edge);
+}
+.site-link:hover { color: var(--ink); border-color: var(--accent); }
+.site-links-footer { display: none; }
+@media (max-width: 560px) {
+  .board-top .game-tabs { flex: 1 1 auto; }
+  .site-links-bar { display: none; }
+  .site-links-footer { display: grid; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .site-link-wide { width: 100%; }
+}

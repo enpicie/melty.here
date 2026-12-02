@@ -13,6 +13,7 @@ import { ItemCard } from "./components/ItemCard.tsx";
 import { ModalBody } from "./components/Modal.tsx";
 import { ExternalLink, Panel, SITE_NAME } from "./components/Page.tsx";
 import { SectionBand } from "./components/SectionBand.tsx";
+import { SiteLinks } from "./components/SiteLinks.tsx";
 import { SubGroup } from "./components/SubGroup.tsx";
 import { dateBlock, eventLabel, fetchEvents, localToday, nextSeriesStart, organizerProfileUrl, proximityLine, regionEvents, regionTabs, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
 import { GAME_LABELS, gameFromPath, pathForGame } from "./games.ts";
@@ -114,7 +115,7 @@ export function Events() {
 /** The page for one game and one state of the load; `now` is the moment it is drawn. */
 export function EventsView({ load, game, onGame, now, onRetry }: { load: EventsLoad; game: Game; onGame: (game: Game) => void; now: number; onRetry: () => void }) {
   return (
-    <Panel nav={<GameNav current={game} onGame={onGame} />} title={panelTitle(game)}>
+    <Panel nav={<GameNav current={game} onGame={onGame} />} actions={<SiteLinks variant="bar" />} footer={<SiteLinks variant="footer" />} title={panelTitle(game)}>
       <GamePanel key={game} load={load} game={game} now={now} onRetry={onRetry} />
     </Panel>
   );

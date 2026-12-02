@@ -17,19 +17,27 @@ export function ExternalLink({ href, className, children }: { href: string; clas
   );
 }
 
-/** The game tabs (`nav`), then the panel, titled for screen readers only. The skip link jumps past the tabs. */
-export function Panel({ nav, title, children }: { nav: ReactNode; title: string; children: ReactNode }) {
+/**
+ * The game tabs (`nav`) with `actions` at the right end of their row (desktop), then the
+ * panel, titled for screen readers only, with `footer` after its content (phones; app.css
+ * shows one or the other by width). The skip link jumps past the tabs.
+ */
+export function Panel({ nav, actions, footer, title, children }: { nav: ReactNode; actions?: ReactNode; footer?: ReactNode; title: string; children: ReactNode }) {
   return (
     <>
       <a className="skip-link" href="#content">Skip to content</a>
       <div className="stage gutter">
         <div className="board">
-          {nav}
+          <div className="board-top">
+            {nav}
+            {actions}
+          </div>
           <main id="content" className="panel wide" tabIndex={-1} aria-labelledby="panel-title">
             {/* Not shown (the tabs already say which game this is), but kept for screen
                 readers: it is the page's one heading and names the panel. */}
             <h1 id="panel-title" className="sr-only">{title}</h1>
             {children}
+            {footer}
           </main>
         </div>
       </div>
