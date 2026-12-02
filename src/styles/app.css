@@ -134,3 +134,11 @@
   .site-links-footer { display: grid; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
   .site-link-wide { width: 100%; }
 }
+
+/* The series card's right side is a fixed-width column, so the "Next event" date box sits
+   at the same distance from the card's right edge on every card, whatever the line under it
+   says ("Today" or "This weekend"). Wide enough for the longest of those lines; a longer one
+   would wrap inside the column rather than move the box. */
+.item-aside { width: 7.5rem; flex: none; justify-self: end; }
+.next-event { width: 100%; }
+.next-event .item-note { text-align: center; }
