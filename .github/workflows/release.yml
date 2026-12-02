@@ -1,0 +1,71 @@
+name: Release Pipeline
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+# meltysite's config -> test -> deploy, for the one piece on AWS: the publisher Lambda that
+# turns teatime's table into the site's files in Cloudflare R2 (terraform/publisher). The site
+# and its invite endpoint are on Cloudflare Pages, which builds from main on its own
+# (docs/cloudflare-runbook.md), so nothing here builds or uploads the site.
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      app_name: ${{ steps.vars.outputs.app_name }}
+      aws_region: ${{ steps.vars.outputs.aws_region }}
+      deployment_env: ${{ steps.vars.outputs.deployment_env }}
+      artifact_s3_bucket: ${{ steps.vars.outputs.artifact_s3_bucket }}
+      node_runtime: ${{ steps.vars.outputs.node_runtime }}
+      lambda_architecture: ${{ steps.vars.outputs.lambda_architecture }}
+      events_table_name: ${{ steps.vars.outputs.events_table_name }}
+      r2_public_bucket: ${{ steps.vars.outputs.r2_public_bucket }}
+      r2_private_bucket: ${{ steps.vars.outputs.r2_private_bucket }}
+      r2_secret_name: ${{ steps.vars.outputs.r2_secret_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load deployment config
+        id: vars
+        run: |
+          source .github/deployment.env
+          echo "app_name=$APP_NAME" >> $GITHUB_OUTPUT
+          echo "aws_region=$AWS_REGION" >> $GITHUB_OUTPUT
+          echo "deployment_env=$DEPLOYMENT_ENV" >> $GITHUB_OUTPUT
+          echo "artifact_s3_bucket=$ARTIFACT_S3_BUCKET" >> $GITHUB_OUTPUT
+          echo "node_runtime=$NODE_RUNTIME" >> $GITHUB_OUTPUT
+          echo "lambda_architecture=$LAMBDA_ARCHITECTURE" >> $GITHUB_OUTPUT
+          echo "events_table_name=$EVENTS_TABLE_NAME" >> $GITHUB_OUTPUT
+          echo "r2_public_bucket=$R2_PUBLIC_BUCKET" >> $GITHUB_OUTPUT
+          echo "r2_private_bucket=$R2_PRIVATE_BUCKET" >> $GITHUB_OUTPUT
+          echo "r2_secret_name=$R2_SECRET_NAME" >> $GITHUB_OUTPUT
+
+  test:
+    needs: config
+    uses: ./.github/workflows/workflow-test.yml
+    with:
+      node_version: ${{ needs.config.outputs.node_runtime }}
+
+  deploy-publisher:
+    needs: [config, test]
+    uses: ./.github/workflows/workflow-deploy-publisher.yml
+    with:
+      aws_region: ${{ needs.config.outputs.aws_region }}
+      app_name: ${{ needs.config.outputs.app_name }}
+      deployment_env: ${{ needs.config.outputs.deployment_env }}
+      artifact_s3_bucket: ${{ needs.config.outputs.artifact_s3_bucket }}
+      node_version: ${{ needs.config.outputs.node_runtime }}
+      lambda_architecture: ${{ needs.config.outputs.lambda_architecture }}
+      events_table_name: ${{ needs.config.outputs.events_table_name }}
+      r2_public_bucket: ${{ needs.config.outputs.r2_public_bucket }}
+      r2_private_bucket: ${{ needs.config.outputs.r2_private_bucket }}
+      r2_secret_name: ${{ needs.config.outputs.r2_secret_name }}
+      app_version: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+    secrets:
+      AWS_ROLE_ARN_S3: ${{ secrets.AWS_ROLE_ARN_S3 }}
+      AWS_ROLE_ARN_LAMBDA_APIGW_DDB_SQS: ${{ secrets.AWS_ROLE_ARN_LAMBDA_APIGW_DDB_SQS }}

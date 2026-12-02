@@ -1,0 +1,141 @@
+name: 'Build and Deploy Publisher via Terraform'
+
+# The publisher Lambda (publisher/, terraform/publisher), the mechanics meltysite's backend
+# uses: an esbuild bundle uploaded to the org's artifact bucket, then Terraform through the
+# org's composite action, state keyed projects/<app>/<env>/publisher.tfstate.
+
+on:
+  workflow_call:
+    inputs:
+      aws_region:
+        description: AWS Region to deploy to
+        required: true
+        type: string
+      app_name:
+        description: Name of the application (APP_NAME); the Lambda is <app_name>-publisher
+        required: true
+        type: string
+      deployment_env:
+        description: Environment to deploy to (prod)
+        required: true
+        type: string
+      artifact_s3_bucket:
+        description: S3 bucket name for storing build artifacts
+        required: true
+        type: string
+      node_version:
+        description: Node.js major version (Lambda runtime and bundle build)
+        required: true
+        type: string
+      lambda_architecture:
+        description: Lambda architecture (x86_64 or arm64)
+        required: true
+        type: string
+      events_table_name:
+        description: teatime's DynamoDB table, whose stream triggers the publisher
+        required: true
+        type: string
+      r2_public_bucket:
+        description: R2 bucket for events.json
+        required: true
+        type: string
+      r2_private_bucket:
+        description: R2 bucket for invites.json
+        required: true
+        type: string
+      r2_secret_name:
+        description: Secrets Manager secret for the R2 credentials (created empty, filled by hand)
+        required: true
+        type: string
+      app_version:
+        description: Version of the application
+        required: false
+        type: string
+    secrets:
+      AWS_ROLE_ARN_S3:
+        required: true
+      AWS_ROLE_ARN_LAMBDA_APIGW_DDB_SQS:
+        required: true
+
+jobs:
+  build-publisher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # esbuild bundle: publisher/dist/index.mjs, AWS SDK included (handler index.handler)
+      - name: Build Lambda bundle
+        run: npm run build:publisher
+
+      - name: Upload Lambda bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: publisher-dist
+          path: publisher/dist/
+          retention-days: 1
+
+  deploy-publisher:
+    needs: build-publisher
+    runs-on: ubuntu-latest
+    env:
+      PUBLISHER_NAME: ${{ inputs.app_name }}-publisher
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Downloaded outside the workspace on purpose: the upload action runs its own
+      # actions/checkout, which cleans untracked files from the workspace.
+      - name: Download Lambda bundle artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: publisher-dist
+          path: ${{ runner.temp }}/publisher-dist
+
+      - name: Upload Latest Lambda Zip to S3 - Publisher
+        uses: enpicie/gh-action-workflow-upload-lambda-zip@v0.3.0
+        with:
+          source_directory: ${{ runner.temp }}/publisher-dist
+          app_name: ${{ env.PUBLISHER_NAME }}
+          artifact_name: ${{ env.PUBLISHER_NAME }}-latest
+          s3_bucket_name: ${{ inputs.artifact_s3_bucket }}
+          aws_region: ${{ inputs.aws_region }}
+          aws_role_arn: ${{ secrets.AWS_ROLE_ARN_S3 }}
+
+      - name: Upload Version Lambda Zip to S3 - Publisher
+        if: ${{ inputs.app_version != '' }}
+        uses: enpicie/gh-action-workflow-upload-lambda-zip@v0.3.0
+        with:
+          source_directory: ${{ runner.temp }}/publisher-dist
+          app_name: ${{ env.PUBLISHER_NAME }}
+          artifact_name: ${{ env.PUBLISHER_NAME }}-${{ inputs.app_version }}
+          s3_bucket_name: ${{ inputs.artifact_s3_bucket }}
+          aws_region: ${{ inputs.aws_region }}
+          aws_role_arn: ${{ secrets.AWS_ROLE_ARN_S3 }}
+
+      - name: Deploy Publisher Infrastructure via Terraform
+        uses: enpicie/gh-action-workflow-terraform-run@v1.0.0
+        with:
+          aws_role_arn: ${{ secrets.AWS_ROLE_ARN_LAMBDA_APIGW_DDB_SQS }}
+          state_key: projects/${{ inputs.app_name }}/${{ inputs.deployment_env }}/publisher.tfstate
+          aws_region: us-east-2 # Terraform state backend region — fixed independently of the deploy region
+          tf_directory: ./terraform/publisher
+          tf_vars: |
+            TF_VAR_app_name=${{ env.PUBLISHER_NAME }}
+            TF_VAR_deployment_env=${{ inputs.deployment_env }}
+            TF_VAR_aws_region=${{ inputs.aws_region }}
+            TF_VAR_bucket_name=${{ inputs.artifact_s3_bucket }}
+            TF_VAR_node_runtime=${{ inputs.node_version }}
+            TF_VAR_architecture=${{ inputs.lambda_architecture }}
+            TF_VAR_events_table_name=${{ inputs.events_table_name }}
+            TF_VAR_r2_public_bucket=${{ inputs.r2_public_bucket }}
+            TF_VAR_r2_private_bucket=${{ inputs.r2_private_bucket }}
+            TF_VAR_r2_secret_name=${{ inputs.r2_secret_name }}

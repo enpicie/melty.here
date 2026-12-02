@@ -87,3 +87,8 @@
   .item-card { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "media meta" "text text"; align-items: center; row-gap: 12px; }
   .item-card .item-meta { justify-content: flex-end; text-align: right; }
 }
+
+/* Where a Turnstile challenge appears, under the modal's buttons, when Cloudflare asks for
+   one. Empty (most visitors), it takes no room. */
+.turnstile-slot { flex-basis: 100%; }
+.turnstile-slot:empty { display: none; }

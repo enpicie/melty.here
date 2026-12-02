@@ -17,6 +17,7 @@ import { SubGroup } from "./components/SubGroup.tsx";
 import { currentSession, dateBlock, eventLabel, fetchEvents, localToday, organizerProfileUrl, proximityLine, regionEvents, regionTabs, shortDate, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
 import { GAME_LABELS, gameFromPath, pathForGame } from "./games.ts";
 import { InviteError, requestInvite } from "./invite.ts";
+import { TURNSTILE_SITE_KEY, turnstileToken } from "./turnstile.ts";
 import { REGION_NAMES, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
 
 export type EventsLoad = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; events: PublicEvent[] };
@@ -263,16 +264,31 @@ type InviteState = { status: "idle" } | { status: "loading" } | { status: "ready
 
 /**
  * The Discord button: the invite isn't on the page until a visitor asks for it, one event at
- * a time. Production puts a Turnstile check in front of the request (not wired yet).
+ * a time. With a Turnstile site key (production), the visitor passes Cloudflare's check
+ * first, usually without seeing anything; a challenge, when Cloudflare wants one, appears
+ * in the slot under the buttons. Without one (`npm run dev`), it asks straight away.
  */
 export function DiscordButton({ id }: { id: string }) {
   const [state, setState] = useState<InviteState>({ status: "idle" });
   const revealed = useRef<HTMLSpanElement>(null);
-  const ask = () => {
+  const challenge = useRef<HTMLDivElement>(null);
+  const ask = async () => {
     setState({ status: "loading" });
-    requestInvite(id)
-      .then((url) => setState({ status: "ready", url }))
-      .catch((error: Error) => setState({ status: "error", message: error instanceof InviteError ? error.message : "The invite isn't available right now." }));
+    let token: string | undefined;
+    if (TURNSTILE_SITE_KEY && challenge.current) {
+      try {
+        token = await turnstileToken(challenge.current);
+      } catch {
+        // PLACEHOLDER: wording
+        setState({ status: "error", message: "Couldn't check you're not a bot. Try again." });
+        return;
+      }
+    }
+    try {
+      setState({ status: "ready", url: await requestInvite(id, token) });
+    } catch (error) {
+      setState({ status: "error", message: error instanceof InviteError ? error.message : "The invite isn't available right now." });
+    }
   };
   // The button is replaced by the link, so focus follows it rather than falling to the page.
   useEffect(() => {
@@ -287,10 +303,11 @@ export function DiscordButton({ id }: { id: string }) {
     );
   return (
     <>
-      <button type="button" className="big" onClick={ask} disabled={state.status === "loading"} aria-busy={state.status === "loading"}>
+      <button type="button" className="big" onClick={() => void ask()} disabled={state.status === "loading"} aria-busy={state.status === "loading"}>
         {/* PLACEHOLDER: wording */}
         {state.status === "loading" ? "Getting invite…" : "Discord"}
       </button>
+      <div ref={challenge} className="turnstile-slot" />
       {state.status === "error" && (
         <p className="muted small" role="alert">
           {state.message}

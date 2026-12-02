@@ -130,6 +130,17 @@ describe("publish: teatime's items to events.json", () => {
     expect(published.skipped).toBe(4);
   });
 
+  it("leaves out a record with no organizer, and keeps the organizer off standalone events", () => {
+    const [frosty] = fixtureItems(NOW).filter((item) => item.event_id === "maj001");
+    for (const missing of [{ organizer_discord_id: undefined }, { organizer_name: undefined }, { organizer_name: "  " }, { organizer_discord_id: "not-an-id" }]) {
+      expect(publish([{ ...frosty, ...missing }], NOW).file.events).toEqual([]);
+    }
+    const kept = publish([frosty!], NOW).file.events[0]!;
+    expect(kept).not.toHaveProperty("organizer_name");
+    // The page's own pass must not reject it for that.
+    expect(cleanEvent(kept)).toEqual(kept);
+  });
+
   it("reads only EVENT# items", () => {
     const result = publish([{ PK: "ORG#d1", SK: "PROFILE", name: "x" }, ...fixtureItems(NOW)], NOW);
     expect(result.file.events).toHaveLength(events.length);
