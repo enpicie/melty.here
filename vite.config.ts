@@ -1,7 +1,10 @@
 import react from "@vitejs/plugin-react";
+import { copyFileSync, mkdirSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { resolve } from "node:path";
 import { defineConfig, type Connect, type Plugin } from "vite";
 import { FIXTURE_INVITES, fixtureFile } from "./dev/fixture.ts";
+import { GAME_PATHS } from "./src/games.ts";
 
 /**
  * Local stand-ins for what production serves, so `npm run dev` and `npm run preview` work
@@ -47,9 +50,30 @@ function localData(): Plugin {
   };
 }
 
+/**
+ * Each game's page is the same index.html at its own path (dist/aacc/index.html,
+ * dist/lumina/index.html), so /aacc and /lumina load on any static host, reload included,
+ * with no single-page fallback. The page reads the path to pick its tab (src/games.ts).
+ * `npm run dev` and `npm run preview` already serve index.html for any path.
+ */
+function gamePages(): Plugin {
+  let outDir = "dist";
+  return {
+    name: "meltyhere-game-pages",
+    apply: "build",
+    configResolved: (config) => void (outDir = config.build.outDir),
+    closeBundle: () => {
+      for (const segment of Object.values(GAME_PATHS)) {
+        mkdirSync(resolve(outDir, segment), { recursive: true });
+        copyFileSync(resolve(outDir, "index.html"), resolve(outDir, segment, "index.html"));
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: "/",
-  plugins: [react(), localData()],
+  plugins: [react(), localData(), gamePages()],
   build: { outDir: "dist", emptyOutDir: true },
   server: { host: "127.0.0.1", port: 5190, strictPort: true },
   preview: { host: "127.0.0.1", port: 5191, strictPort: true },

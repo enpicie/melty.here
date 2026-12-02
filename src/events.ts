@@ -4,7 +4,7 @@
  * wording. Added here: the game filter and the one-off online slot. Times arrive in UTC and
  * are shown on the visitor's own calendar and clock.
  */
-import { cleanEvent, GAME_SHORT, GAMES, isDated, REGION_IDS, REGION_NAMES, type EventType, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
+import { cleanEvent, isDated, REGION_IDS, REGION_NAMES, type EventType, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
 
 /** Where events.json lives. Same-origin by default; VITE_EVENTS_URL overrides it at build time. */
 export const EVENTS_URL: string = import.meta.env.VITE_EVENTS_URL || "/events.json";
@@ -89,21 +89,6 @@ export interface RegionTab {
 /** One tab per region, in meltysite's order. */
 export function regionTabs(): RegionTab[] {
   return REGION_IDS.map((id) => ({ id, name: REGION_NAMES[id] }));
-}
-
-/** A game pill: the game and how much it shows across every region. */
-export interface GameOption {
-  id: Game;
-  name: string;
-  count: number;
-}
-
-export function gameOptions(events: readonly PublicEvent[], now: number): GameOption[] {
-  return GAMES.map((game) => ({
-    id: game,
-    name: GAME_SHORT[game],
-    count: REGION_IDS.reduce((total, region) => total + regionEvents(events, region, game, now).count, 0),
-  }));
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -206,17 +191,12 @@ export function dateBlock(startAt: string, endAt?: string): DateBlock | undefine
   return { ...block, through: em === sm ? `–${day(ed)}` : `–${month(em)} ${day(ed)}` };
 }
 
-/** The badge: game, then type. "AACC · Major". */
-export function badge(event: PublicEvent): string {
-  return `${GAME_SHORT[event.game]} · ${TYPE_LABELS[event.type]}`;
-}
-
 /**
- * The modal's second line, as on meltysite with the game in front:
- * "AACC · Series · Every Monday", "AACC · Major · Mar 14–16, 2030 · Starts 10:00 AM CDT".
+ * The modal's second line, as on meltysite: the type, then the frequency or the days and
+ * start time: "Series · Every Monday", "Major · Mar 14–16, 2030 · Starts 10:00 AM CDT".
  */
 export function whenLine(event: PublicEvent): string {
-  const lead = badge(event);
+  const lead = TYPE_LABELS[event.type];
   if (!isDated(event.type)) return event.frequency ? `${lead} · ${event.frequency}` : lead;
   const days = event.start_at === undefined ? undefined : formatDates(event.start_at, event.end_at);
   if (days === undefined) return lead;

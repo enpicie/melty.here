@@ -1,6 +1,6 @@
 /**
- * The page frame and link helper, from meltysite's site/src/Page.tsx without the sidebar:
- * melty.here is one page, so a slim header carries the site name instead.
+ * The page frame and link helper, from meltysite's site/src/Page.tsx: a skip link, the
+ * sidebar (here the game navigation), and the page's one <main> to the right of it.
  */
 import type { ReactNode } from "react";
 
@@ -16,20 +16,22 @@ export function ExternalLink({ href, className, children }: { href: string; clas
   );
 }
 
-/** The header, then one centred panel, titled. */
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
+/** The shell: the sidebar `nav`, then one centred panel, titled. */
+export function Panel({ nav, title, children }: { nav: ReactNode; title: string; children: ReactNode }) {
   return (
     <>
       <a className="skip-link" href="#content">Skip to content</a>
-      <header className="site-head gutter">
-        <span className="logo">{SITE_NAME}</span>
-      </header>
-      <main id="content" className="stage gutter" tabIndex={-1}>
-        <section className="panel wide" aria-labelledby="panel-title">
-          <h1 id="panel-title">{title}</h1>
-          {children}
-        </section>
-      </main>
+      <div className="shell">
+        {nav}
+        <div className="view">
+          <main id="content" className="stage gutter" tabIndex={-1}>
+            <section className="panel wide" aria-labelledby="panel-title">
+              <h1 id="panel-title">{title}</h1>
+              {children}
+            </section>
+          </main>
+        </div>
+      </div>
     </>
   );
 }

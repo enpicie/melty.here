@@ -1,27 +1,55 @@
 /**
- * The page: meltysite's events page (site/src/pages/Events.tsx), ported. Region pills pick
- * the one region whose band shows; the band holds the region's next major, next regional and
- * next online event as cards and its series as rows, and a slot with no event shows nothing.
- * A card or row opens the event's modal. Added for melty.here: game pills above the regions,
- * the one-off online slot, and Discord invites served on request (DiscordButton).
+ * The page: meltysite's events page (site/src/pages/Events.tsx), ported, once per game at
+ * its own path (games.ts: /aacc, /lumina), picked in the sidebar (GameNav). Region pills
+ * pick the one region whose band shows; the band holds the region's next major, next
+ * regional and next online event as cards and its series as rows, and a slot with no event
+ * shows nothing. A card or row opens the event's modal. Added for melty.here: the game
+ * navigation, the one-off online slot, and Discord invites served on request (DiscordButton).
  */
 import { useEffect, useRef, useState } from "react";
 import { FilterPills } from "./components/FilterPills.tsx";
+import { GameNav } from "./components/GameNav.tsx";
 import { ItemCard } from "./components/ItemCard.tsx";
 import { ItemRow } from "./components/ItemRow.tsx";
 import { ModalBody } from "./components/Modal.tsx";
-import { ExternalLink, Panel } from "./components/Page.tsx";
+import { ExternalLink, Panel, SITE_NAME } from "./components/Page.tsx";
 import { SectionBand } from "./components/SectionBand.tsx";
 import { SubGroup } from "./components/SubGroup.tsx";
-import { badge, dateBlock, fetchEvents, gameOptions, localToday, organizerProfileUrl, proximityLine, regionEvents, regionTabs, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
+import { dateBlock, fetchEvents, localToday, organizerProfileUrl, proximityLine, regionEvents, regionTabs, TYPE_LABELS, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
+import { GAME_LABELS, gameFromPath, pathForGame } from "./games.ts";
 import { InviteError, requestInvite } from "./invite.ts";
-import { GAME_SHORT, REGION_NAMES, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
+import { REGION_NAMES, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
 
 export type EventsLoad = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; events: PublicEvent[] };
+
+/** The panel's heading for a game. PLACEHOLDER: wording */
+export function panelTitle(game: Game): string {
+  return `${GAME_LABELS[game]} Events`;
+}
+
+/** The browser's title for a game's page. PLACEHOLDER: wording */
+export function pageTitle(game: Game): string {
+  return `${panelTitle(game)} · ${SITE_NAME}`;
+}
 
 export function Events() {
   const [load, setLoad] = useState<EventsLoad>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [game, setGame] = useState<Game>(() => gameFromPath(window.location.pathname));
+
+  // Back and Forward move between the games the visitor switched through (GameNav pushes them).
+  useEffect(() => {
+    const onPop = () => setGame(gameFromPath(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // A path that names no game (/, an unknown one) is rewritten in place to the game it showed.
+  useEffect(() => {
+    const path = pathForGame(game);
+    if (window.location.pathname !== path) window.history.replaceState(null, "", path + window.location.search + window.location.hash);
+    document.title = pageTitle(game);
+  }, [game]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -34,14 +62,22 @@ export function Events() {
     return () => controller.abort();
   }, [attempt]);
 
-  return <EventsView load={load} now={Date.now()} onRetry={() => setAttempt((n) => n + 1)} />;
+  return <EventsView load={load} game={game} onGame={setGame} now={Date.now()} onRetry={() => setAttempt((n) => n + 1)} />;
 }
 
-/** The page for one state of the load; `now` is the moment it is drawn. */
-export function EventsView({ load, now, onRetry }: { load: EventsLoad; now: number; onRetry: () => void }) {
+/** The page for one game and one state of the load; `now` is the moment it is drawn. */
+export function EventsView({ load, game, onGame, now, onRetry }: { load: EventsLoad; game: Game; onGame: (game: Game) => void; now: number; onRetry: () => void }) {
   return (
-    // PLACEHOLDER: wording
-    <Panel title="Melty Blood Events">
+    <Panel nav={<GameNav current={game} onGame={onGame} />} title={panelTitle(game)}>
+      <GamePanel key={game} load={load} game={game} now={now} onRetry={onRetry} />
+    </Panel>
+  );
+}
+
+/** One game's page: the loading line, the error and its retry, or the game's region bands. */
+function GamePanel({ load, game, now, onRetry }: { load: EventsLoad; game: Game; now: number; onRetry: () => void }) {
+  return (
+    <>
       {load.status === "loading" && (
         <p className="muted" role="status">
           {/* PLACEHOLDER: wording */}
@@ -61,39 +97,28 @@ export function EventsView({ load, now, onRetry }: { load: EventsLoad; now: numb
           </div>
         </>
       )}
-      {load.status === "ready" && <EventBands events={load.events} now={now} />}
-    </Panel>
+      {load.status === "ready" && <EventBands events={load.events} game={game} now={now} />}
+    </>
   );
 }
 
 /**
- * The game pills, the region pills, and the band they pick. North America's band shows when
- * the page opens, with every game, as meltysite's page opens on North America.
+ * One game's region pills and the band they pick. North America's band shows when the tab
+ * opens, as meltysite's page opens on North America.
  */
-export function EventBands({ events, now }: { events: readonly PublicEvent[]; now: number }) {
+export function EventBands({ events, game, now }: { events: readonly PublicEvent[]; game: Game; now: number }) {
   const today = localToday(new Date(now));
-  const [game, setGame] = useState<Game | null>(null);
   const bands = regionTabs().map((tab) => ({ ...tab, shown: regionEvents(events, tab.id, game, now) }));
   const [region, setRegion] = useState<RegionId>(bands[0]!.id);
   const band = bands.find((candidate) => candidate.id === region) ?? bands[0]!;
   return (
     <>
-      <div className="filters">
-        <FilterPills
-          label="Games"
-          // PLACEHOLDER: wording
-          allLabel="All games"
-          options={gameOptions(events, now)}
-          selected={game}
-          onSelect={(id) => setGame(id as Game | null)}
-        />
-        <FilterPills
-          label="Regions"
-          options={bands.map((option) => ({ id: option.id, name: option.name, count: option.shown.count }))}
-          selected={band.id}
-          onSelect={(id) => setRegion(id as RegionId)}
-        />
-      </div>
+      <FilterPills
+        label="Regions"
+        options={bands.map((option) => ({ id: option.id, name: option.name, count: option.shown.count }))}
+        selected={band.id}
+        onSelect={(id) => setRegion(id as RegionId)}
+      />
       <div className="bands">
         <RegionBand key={band.id} region={band.id} name={band.name} shown={band.shown} today={today} />
       </div>
@@ -143,7 +168,7 @@ export function EventCard({ event, titleId, today }: { event: PublicEvent; title
       }
       heading={event.name}
       blurb={event.description}
-      badge={badge(event)}
+      badge={TYPE_LABELS[event.type]}
       note={proximityLine(event.start_at, today)}
       titleId={titleId}
       content={(close) => <EventDetails event={event} titleId={titleId} onClose={close} />}
@@ -151,17 +176,9 @@ export function EventCard({ event, titleId, today }: { event: PublicEvent; title
   );
 }
 
-/** A series' row: its name, its game, and how often it runs. */
+/** A series' row: its name and how often it runs. Its band already says these are the series. */
 export function EventRow({ event, titleId }: { event: PublicEvent; titleId: string }) {
-  return (
-    <ItemRow
-      heading={event.name}
-      badge={GAME_SHORT[event.game]}
-      note={event.frequency}
-      titleId={titleId}
-      content={(close) => <EventDetails event={event} titleId={titleId} onClose={close} />}
-    />
-  );
+  return <ItemRow heading={event.name} note={event.frequency} titleId={titleId} content={(close) => <EventDetails event={event} titleId={titleId} onClose={close} />} />;
 }
 
 /** The placeholder for an event with no usable icon (copied from meltysite's public/notfound.png). */

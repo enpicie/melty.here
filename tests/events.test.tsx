@@ -6,8 +6,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FIXTURE_INVITES, fixtureEvents } from "../dev/fixture.ts";
-import { EventDetails, EventsView, RegionBand } from "../src/Events.tsx";
-import { dateBlock, fetchEvents, formatDates, gameOptions, isOver, LoadError, proximityLine, regionEvents, whenLine } from "../src/events.ts";
+import { EventDetails, EventsView, pageTitle, RegionBand, type EventsLoad } from "../src/Events.tsx";
+import { dateBlock, fetchEvents, formatDates, isOver, LoadError, proximityLine, regionEvents, whenLine } from "../src/events.ts";
+import { gameFromPath, pathForGame } from "../src/games.ts";
+import type { Game } from "../src/shared/events.ts";
 import { InviteError, requestInvite } from "../src/invite.ts";
 import { cleanEvent, discordInviteCode } from "../src/shared/events.ts";
 
@@ -114,11 +116,23 @@ describe("regionEvents", () => {
     expect(regionEvents(events, "emea", "aacc", NOW).series.map((event) => event.id)).toEqual(["ser002"]);
   });
 
-  it("counts each game across every region", () => {
-    expect(gameOptions(events, NOW)).toEqual([
-      { id: "aacc", name: "AACC", count: 5 },
-      { id: "tl", name: "TL", count: 3 },
-    ]);
+});
+
+describe("game paths", () => {
+  it("opens /aacc and /lumina on their own tab, and anything else on AACC", () => {
+    expect(gameFromPath("/aacc")).toBe("aacc");
+    expect(gameFromPath("/lumina")).toBe("tl");
+    expect(gameFromPath("/lumina/")).toBe("tl");
+    expect(gameFromPath("/LUMINA")).toBe("tl");
+    expect(gameFromPath("/")).toBe("aacc");
+    expect(gameFromPath("/tl")).toBe("aacc");
+    expect(gameFromPath("/nope/lumina")).toBe("aacc");
+  });
+
+  it("writes each game's path back", () => {
+    expect(pathForGame("aacc")).toBe("/aacc");
+    expect(pathForGame("tl")).toBe("/lumina");
+    for (const game of ["aacc", "tl"] as const) expect(gameFromPath(pathForGame(game))).toBe(game);
   });
 });
 
@@ -136,9 +150,9 @@ describe("dates, on the visitor's calendar", () => {
     expect(proximityLine("2026-12-22T20:00:00Z", "2026-12-01")).toBe("In 3 weeks");
   });
 
-  it("leads the modal line with game and type", () => {
-    expect(whenLine(byId("ser001"))).toBe("AACC · Series · Every Monday");
-    expect(whenLine(cleanEvent(dated())!)).toMatch(/^AACC · Major · Mar 14–16, 2027 · Starts 10:00 AM CDT$/);
+  it("leads the modal line with the type, as meltysite does", () => {
+    expect(whenLine(byId("ser001"))).toBe("Series · Every Monday");
+    expect(whenLine(cleanEvent(dated())!)).toBe("Major · Mar 14–16, 2027 · Starts 10:00 AM CDT");
   });
 });
 
@@ -170,18 +184,36 @@ describe("requestInvite", () => {
 describe("the page's markup", () => {
   const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(node);
 
-  it("opens on North America with every game", () => {
-    const page = html(<EventsView load={{ status: "ready", events }} now={NOW} onRetry={() => {}} />);
-    expect(page).toContain("All games");
+  const view = (load: EventsLoad, game: Game = "aacc") => html(<EventsView load={load} game={game} onGame={() => {}} now={NOW} onRetry={() => {}} />);
+
+  it("shows one game's page, on North America, with both games linked by path", () => {
+    const page = view({ status: "ready", events });
+    expect(page).toContain('<a class="navlink" href="/aacc" aria-current="page">AACC</a>');
+    expect(page).toContain('<a class="navlink" href="/lumina">Lumina</a>');
+    expect(page).toContain(">AACC Events</h1>");
     expect(page).toContain("Next Major");
     expect(page).toContain("Next Online");
     expect(page).toContain("Online Series");
     expect(page).toContain("Example Major 2027");
-    expect(page).not.toContain("Sample Lumina Regional");
+    // Lumina's events, in any region, aren't in the AACC tab.
+    expect(page).not.toContain("Lumina Weekly Example");
+  });
+
+  it("shows only that game's events on the Lumina page", () => {
+    const page = view({ status: "ready", events }, "tl");
+    expect(page).toContain('<a class="navlink" href="/lumina" aria-current="page">Lumina</a>');
+    expect(page).toContain(">Lumina Events</h1>");
+    expect(page).toContain("No events listed for North America yet.");
+    expect(page).not.toContain("Example Major 2027");
+  });
+
+  it("titles the page after its game", () => {
+    expect(pageTitle("aacc")).toBe("AACC Events · melty.here");
+    expect(pageTitle("tl")).toBe("Lumina Events · melty.here");
   });
 
   it("never puts an invite in the page", () => {
-    const page = html(<EventsView load={{ status: "ready", events }} now={NOW} onRetry={() => {}} />);
+    const page = view({ status: "ready", events });
     for (const invite of Object.values(FIXTURE_INVITES)) expect(page).not.toContain(invite);
     const modal = html(<EventDetails event={byId("ser001")} titleId="t" onClose={() => {}} />);
     expect(modal).toContain(">Discord<");
@@ -195,7 +227,7 @@ describe("the page's markup", () => {
   });
 
   it("shows the error and a retry when loading fails", () => {
-    const page = html(<EventsView load={{ status: "error", message: "boom" }} now={NOW} onRetry={() => {}} />);
+    const page = view({ status: "error", message: "boom" });
     expect(page).toContain("Events couldn&#x27;t load.");
     expect(page).toContain("Try again");
   });
