@@ -4,7 +4,7 @@
  * wording. Added here: the game filter and the one-off online slot. Times arrive in UTC and
  * are shown on the visitor's own calendar and clock.
  */
-import { cleanEvent, isDated, REGION_IDS, REGION_NAMES, type EventType, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
+import { cleanEvent, isStandalone, REGION_IDS, REGION_NAMES, type EventType, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
 
 /** Where events.json lives. Same-origin by default; VITE_EVENTS_URL overrides it at build time. */
 export const EVENTS_URL: string = import.meta.env.VITE_EVENTS_URL || "/events.json";
@@ -36,11 +36,16 @@ export async function fetchEvents(signal?: AbortSignal, url: string = EVENTS_URL
 }
 
 // PLACEHOLDER: wording
-export const TYPE_LABELS: Readonly<Record<EventType, string>> = { series: "Series", online: "Online", major: "Major", regional: "Regional" };
+export const TYPE_LABELS: Readonly<Record<EventType, string>> = { online: "Online", major: "Major", regional: "Regional" };
 
-/** A dated event whose end (end_at, else start_at) has passed at `now`. Series never end. */
+/** The word for what an event is, on its card and in its modal: "Series", or the standalone type. PLACEHOLDER: wording */
+export function eventLabel(event: Pick<PublicEvent, "kind" | "type">): string {
+  return isStandalone(event) ? TYPE_LABELS[event.type] : "Series";
+}
+
+/** A standalone event whose end (end_at, else start_at) has passed at `now`. Series never end. */
 export function isOver(event: PublicEvent, now: number): boolean {
-  if (!isDated(event.type)) return false;
+  if (!isStandalone(event)) return false;
   const last = event.end_at ?? event.start_at;
   return last !== undefined && Date.parse(last) < now;
 }
@@ -62,21 +67,22 @@ export interface RegionEvents {
 }
 
 /**
- * One region's band for one game (`null`: every game): the next major, regional and online
- * event, and the series by name. Dated events that are over at `now` are left out, and so is
- * one with no start_at, which the rules never let through. Past events, and the ones behind
- * each slot's next, are not shown, as on meltysite.
+ * One region's band for one game: the next standalone major, regional and online event, and
+ * the series by name. An event listed for several games is in each game's band. Standalone
+ * events that are over at `now` are left out, and so is one with no start_at, which the rules
+ * never let through. Past events, and the ones behind each slot's next, are not shown, as on
+ * meltysite.
  */
-export function regionEvents(events: readonly PublicEvent[], region: RegionId, game: Game | null, now: number): RegionEvents {
-  const here = events.filter((event) => event.region === region && (game === null || event.game === game) && !isOver(event, now));
+export function regionEvents(events: readonly PublicEvent[], region: RegionId, game: Game, now: number): RegionEvents {
+  const here = events.filter((event) => event.region === region && event.games.includes(game) && !isOver(event, now));
   const soonest = (type: EventType) =>
     here
-      .filter((event) => event.type === type && event.start_at !== undefined)
+      .filter((event) => isStandalone(event) && event.type === type && event.start_at !== undefined)
       .sort((a, b) => (a.start_at! < b.start_at! ? -1 : a.start_at! > b.start_at! ? 1 : byName(a, b)))[0];
   const nextMajor = soonest("major");
   const nextRegional = soonest("regional");
   const nextOnline = soonest("online");
-  const series = here.filter((event) => event.type === "series").sort(byName);
+  const series = here.filter((event) => !isStandalone(event)).sort(byName);
   const slots = [nextMajor, nextRegional, nextOnline].filter(Boolean).length;
   return { nextMajor, nextRegional, nextOnline, series, count: slots + series.length };
 }
@@ -196,8 +202,8 @@ export function dateBlock(startAt: string, endAt?: string): DateBlock | undefine
  * start time: "Series · Every Monday", "Major · Mar 14–16, 2030 · Starts 10:00 AM CDT".
  */
 export function whenLine(event: PublicEvent): string {
-  const lead = TYPE_LABELS[event.type];
-  if (!isDated(event.type)) return event.frequency ? `${lead} · ${event.frequency}` : lead;
+  const lead = eventLabel(event);
+  if (!isStandalone(event)) return event.frequency ? `${lead} · ${event.frequency}` : lead;
   const days = event.start_at === undefined ? undefined : formatDates(event.start_at, event.end_at);
   if (days === undefined) return lead;
   // PLACEHOLDER: wording ("Starts")

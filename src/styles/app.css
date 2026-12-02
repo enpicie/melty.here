@@ -1,14 +1,12 @@
 /* melty.here's own layout, on top of meltysite's tokens and views (site.css, views.css).
    Wide: meltysite's sidebar, holding the game links. Phone: the sidebar becomes a top bar
-   with the site name over the games as tabs, side by side, with no Menu button to open. */
+   with the games as tabs, side by side, with no Menu button to open. */
 .stage { align-content: start; }
-/* The site name is a domain: shown in lower case, unlike meltysite's uppercase logo. */
-.game-side .logo { text-transform: none; letter-spacing: .06em; font-size: 17px; }
 /* The revealed Discord link's wrapper takes no box of its own. */
 .contents { display: contents; }
 
 @media (max-width: 720px) {
-  .game-side { padding-bottom: 0; gap: 6px; }
+  .game-side { padding-top: 0; padding-bottom: 0; }
   /* Always shown: there is nothing to fold away, so no Menu button. */
   .game-side .sidelinks { display: flex; gap: 0; }
   .game-side .navlink {

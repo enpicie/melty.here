@@ -1,17 +1,18 @@
 /**
- * The contract rules (src/shared/events.ts), the page rules (src/events.ts), the invite
- * request (src/invite.ts) and the page's markup (src/Events.tsx). Opening a modal and the
- * keyboard are checked in the browser.
+ * The contract rules (src/shared/events.ts), the conversion from teatime's table
+ * (src/shared/publish.ts), the page rules (src/events.ts), the game paths (src/games.ts), the
+ * invite request (src/invite.ts) and the page's markup (src/Events.tsx). Opening a modal,
+ * the keyboard and the phone layout are checked in the browser.
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { FIXTURE_INVITES, fixtureEvents } from "../dev/fixture.ts";
+import { fixtureItems, fixturePublished } from "../dev/fixture.ts";
 import { EventDetails, EventsView, pageTitle, RegionBand, type EventsLoad } from "../src/Events.tsx";
-import { dateBlock, fetchEvents, formatDates, isOver, LoadError, proximityLine, regionEvents, whenLine } from "../src/events.ts";
+import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, proximityLine, regionEvents, whenLine } from "../src/events.ts";
 import { gameFromPath, pathForGame } from "../src/games.ts";
-import type { Game } from "../src/shared/events.ts";
 import { InviteError, requestInvite } from "../src/invite.ts";
-import { cleanEvent, discordInviteCode } from "../src/shared/events.ts";
+import { cleanEvent, discordInviteCode, type Game } from "../src/shared/events.ts";
+import { fromItem, publish } from "../src/shared/publish.ts";
 
 // A visitor behind UTC, so a UTC date is never right by accident.
 const ZONE = process.env.TZ;
@@ -25,13 +26,16 @@ afterAll(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const NOW = Date.parse("2026-12-01T18:00:00Z");
-const events = fixtureEvents(NOW);
+const published = fixturePublished(NOW);
+const events = published.file.events;
 const byId = (id: string) => events.find((event) => event.id === id)!;
 
-const dated = (extra: Record<string, unknown> = {}) => ({
+/** A valid standalone major, as events.json carries it, with `extra` laid over it. */
+const major = (extra: Record<string, unknown> = {}) => ({
   id: "abc123",
-  game: "aacc",
+  kind: "standalone",
   type: "major",
+  games: ["aacc"],
   region: "emea",
   name: "Example",
   start_at: "2027-03-14T15:00:00Z",
@@ -39,50 +43,74 @@ const dated = (extra: Record<string, unknown> = {}) => ({
   event_url: "https://www.start.gg/tournament/example",
   ...extra,
 });
+const series = (extra: Record<string, unknown> = {}) => ({ id: "s00001", kind: "series", type: "online", games: ["lumina"], region: "asia", name: "S", frequency: "Weekly", ...extra });
 
-describe("cleanEvent", () => {
-  it("keeps every fixture event, unchanged on a second pass", () => {
-    for (const event of events) {
-      const once = cleanEvent(event);
-      expect(once).not.toBeNull();
-      expect(cleanEvent(once)).toEqual(once);
-    }
+describe("cleanEvent: teatime's kind and type pairs", () => {
+  it("keeps the four valid pairs", () => {
+    expect(cleanEvent(series())).not.toBeNull();
+    for (const type of ["online", "major", "regional"]) expect(cleanEvent(major({ type }))).not.toBeNull();
   });
 
-  it("leaves out unknown games, types and regions, and bad ids", () => {
-    expect(cleanEvent(dated({ game: "melty" }))).toBeNull();
-    expect(cleanEvent(dated({ type: "weekly" }))).toBeNull();
-    expect(cleanEvent(dated({ region: "mars" }))).toBeNull();
-    expect(cleanEvent(dated({ id: "has space" }))).toBeNull();
-    expect(cleanEvent(dated({ id: undefined }))).toBeNull();
+  it("leaves out any other pair, and a missing kind, never guessing it from the type", () => {
+    expect(cleanEvent(series({ type: "major" }))).toBeNull();
+    expect(cleanEvent(series({ kind: undefined }))).toBeNull();
+    expect(cleanEvent(major({ kind: undefined }))).toBeNull();
+    expect(cleanEvent(major({ kind: "weekly" }))).toBeNull();
+    expect(cleanEvent(major({ type: "series" }))).toBeNull();
   });
 
-  it("needs a start time and event link on every dated type, and a frequency on a series", () => {
-    for (const type of ["online", "major", "regional"]) {
-      expect(cleanEvent(dated({ type }))).not.toBeNull();
-      expect(cleanEvent(dated({ type, start_at: undefined }))).toBeNull();
-      expect(cleanEvent(dated({ type, event_url: undefined }))).toBeNull();
-    }
-    expect(cleanEvent({ id: "s1", game: "tl", type: "series", region: "asia", name: "S" })).toBeNull();
-    const series = cleanEvent({ id: "s1", game: "tl", type: "series", region: "asia", name: "S", frequency: "Weekly", start_at: "2027-01-01T00:00:00Z" });
-    expect(series).toEqual({ id: "s1", game: "tl", type: "series", region: "asia", name: "S", frequency: "Weekly" });
+  it("needs a frequency on a series and a start time on a standalone event", () => {
+    expect(cleanEvent(series({ frequency: undefined }))).toBeNull();
+    expect(cleanEvent(major({ start_at: undefined }))).toBeNull();
+    // A standalone event doesn't need an event link (teatime's online events may have none).
+    expect(cleanEvent(major({ type: "online", event_url: undefined }))).not.toBeNull();
   });
 
-  it("never lets a Discord invite through as a community link", () => {
+  it("drops the other kind's fields", () => {
+    expect(cleanEvent(series({ start_at: "2027-01-01T00:00:00Z", end_at: "2027-01-02T00:00:00Z" }))).toEqual({ id: "s00001", kind: "series", type: "online", games: ["lumina"], region: "asia", name: "S", frequency: "Weekly" });
+    const standalone = cleanEvent(major({ frequency: "Weekly", organizer_name: "Creator", organizer_discord_id: "123456789012345678" }));
+    expect(standalone).not.toHaveProperty("frequency");
+    expect(standalone).not.toHaveProperty("organizer_name");
+    expect(cleanEvent(major({ type: "online", community_url: "https://challonge.com/communities/x" }))).not.toHaveProperty("community_url");
+    expect(cleanEvent(major({ community_url: "https://challonge.com/communities/x" }))?.community_url).toBe("https://challonge.com/communities/x");
+  });
+});
+
+describe("cleanEvent: games", () => {
+  it("keeps known codes in a fixed order without repeats, and drops unknown ones", () => {
+    expect(cleanEvent(major({ games: ["lumina", "aacc", "lumina"] }))?.games).toEqual(["aacc", "lumina"]);
+    expect(cleanEvent(major({ games: ["twilumina", "lumina"] }))?.games).toEqual(["lumina"]);
+  });
+
+  it("leaves out a record with no known game, never defaulting to AACC", () => {
+    expect(cleanEvent(major({ games: [] }))).toBeNull();
+    expect(cleanEvent(major({ games: ["twilumina"] }))).toBeNull();
+    expect(cleanEvent(major({ games: undefined }))).toBeNull();
+    expect(cleanEvent(major({ games: "aacc" }))).toBeNull();
+  });
+});
+
+describe("cleanEvent: links and the rest", () => {
+  it("never lets a Discord invite through as a link", () => {
     for (const url of ["https://discord.gg/abc", "https://discord.com/invite/abc", "https://discordapp.com/invite/abc"]) {
-      expect(cleanEvent(dated({ community_url: url }))?.community_url).toBeUndefined();
+      expect(cleanEvent(major({ community_url: url }))?.community_url).toBeUndefined();
+      expect(cleanEvent(major({ event_url: url }))?.event_url).toBeUndefined();
     }
-    expect(cleanEvent(dated({ community_url: "https://challonge.com/communities/x" }))?.community_url).toBe("https://challonge.com/communities/x");
   });
 
   it("keeps only a literal true discord flag, and drops unlisted fields and bad links", () => {
-    expect(cleanEvent(dated({ discord: true }))?.discord).toBe(true);
-    expect(cleanEvent(dated({ discord: "https://discord.gg/abc" }))).not.toHaveProperty("discord");
-    const event = cleanEvent(dated({ PK: "ORG#d1", invite: "https://discord.gg/x", event_url: "https://www.start.gg/tournament/ok", icon_url: "https://evil.example/x.png" }));
+    expect(cleanEvent(major({ discord: true }))?.discord).toBe(true);
+    expect(cleanEvent(major({ discord: "https://discord.gg/abc" }))).not.toHaveProperty("discord");
+    const event = cleanEvent(major({ PK: "ORG#d1", invite: "https://discord.gg/x", icon_url: "https://evil.example/x.png" }));
     expect(event).not.toHaveProperty("PK");
     expect(event).not.toHaveProperty("invite");
     expect(event).not.toHaveProperty("icon_url");
-    expect(cleanEvent(dated({ event_url: "http://www.start.gg/tournament/x" }))).toBeNull();
+    expect(cleanEvent(major({ event_url: "http://www.start.gg/tournament/x" }))).not.toHaveProperty("event_url");
+    expect(cleanEvent(major({ icon_url: "https://images.start.gg/images/x.png" }))?.icon_url).toBe("https://images.start.gg/images/x.png");
+  });
+
+  it("gives the same output on a second pass", () => {
+    for (const event of events) expect(cleanEvent(event)).toEqual(event);
   });
 });
 
@@ -95,9 +123,54 @@ describe("discordInviteCode", () => {
   });
 });
 
+describe("publish: teatime's items to events.json", () => {
+  it("publishes the valid sample events and leaves out the invalid ones", () => {
+    expect(events.map((event) => event.id).sort()).toEqual(["live01", "maj001", "onl002", "past01", "reg001", "reg002", "ser001", "ser002", "ser003"]);
+    // Pre-migration (no kind, no games), an unknown pair, no dates yet, an unknown game only.
+    expect(published.skipped).toBe(4);
+  });
+
+  it("reads only EVENT# items", () => {
+    const result = publish([{ PK: "ORG#d1", SK: "PROFILE", name: "x" }, ...fixtureItems(NOW)], NOW);
+    expect(result.file.events).toHaveLength(events.length);
+    expect(result.skipped).toBe(4);
+  });
+
+  it("never lets keys, owner or timestamps out", () => {
+    const text = JSON.stringify(published.file);
+    for (const field of ["PK", "SK", "owner_id", "event_id", "created_at", "updated_at"]) expect(text).not.toContain(`"${field}"`);
+  });
+
+  it("moves Discord invites, from either link, out of the public file", () => {
+    expect(published.invites).toEqual({
+      live01: "https://discord.gg/example-open",
+      reg001: "https://discord.gg/example-lumina",
+      ser001: "https://discord.gg/example-monday",
+      ser003: "https://discord.com/invite/example-weekly",
+    });
+    const text = JSON.stringify(published.file);
+    for (const invite of Object.values(published.invites)) expect(text).not.toContain(invite);
+    expect(byId("live01").discord).toBe(true);
+    expect(byId("live01")).not.toHaveProperty("event_url");
+    expect(byId("maj001")).not.toHaveProperty("discord");
+  });
+
+  it("keeps the community invite when both links are invites, and ignores a stray discord flag", () => {
+    const both = fromItem({ SK: "EVENT#x", event_id: "x", event_url: "https://discord.gg/event", community_url: "https://discord.gg/community" });
+    expect(both.invite).toBe("https://discord.gg/community");
+    expect(both.event).not.toHaveProperty("event_url");
+    expect(fromItem({ SK: "EVENT#y", event_id: "y", discord: true }).event).not.toHaveProperty("discord");
+  });
+
+  it("orders events the same whatever order the scan returned", () => {
+    const reversed = publish([...fixtureItems(NOW)].reverse(), NOW);
+    expect(reversed.file).toEqual(published.file);
+  });
+});
+
 describe("regionEvents", () => {
-  it("fills each slot with the soonest event of its type that isn't over", () => {
-    const na = regionEvents(events, "north-america", null, NOW);
+  it("fills each slot with the soonest standalone event of its type that isn't over", () => {
+    const na = regionEvents(events, "north-america", "aacc", NOW);
     expect(na.nextMajor?.id).toBe("maj001");
     expect(na.nextOnline?.id).toBe("live01");
     expect(na.nextRegional).toBeUndefined();
@@ -105,25 +178,28 @@ describe("regionEvents", () => {
     expect(na.count).toBe(3);
   });
 
-  it("hides a finished event", () => {
-    expect(isOver(byId("past01"), NOW)).toBe(true);
-    expect(regionEvents(events, "emea", null, NOW).nextMajor).toBeUndefined();
+  it("puts an event listed for both games on both pages", () => {
+    expect(regionEvents(events, "north-america", "lumina", NOW).nextMajor?.id).toBe("maj001");
   });
 
-  it("filters by game", () => {
-    expect(regionEvents(events, "emea", "tl", NOW).nextRegional?.id).toBe("reg001");
+  it("hides a finished event", () => {
+    expect(isOver(byId("past01"), NOW)).toBe(true);
+    expect(regionEvents(events, "emea", "aacc", NOW).nextMajor).toBeUndefined();
+  });
+
+  it("shows only the page's game", () => {
+    expect(regionEvents(events, "emea", "lumina", NOW).nextRegional?.id).toBe("reg001");
     expect(regionEvents(events, "emea", "aacc", NOW).nextRegional).toBeUndefined();
     expect(regionEvents(events, "emea", "aacc", NOW).series.map((event) => event.id)).toEqual(["ser002"]);
   });
-
 });
 
 describe("game paths", () => {
-  it("opens /aacc and /lumina on their own tab, and anything else on AACC", () => {
+  it("opens /aacc and /lumina on their own game, and anything else on AACC", () => {
     expect(gameFromPath("/aacc")).toBe("aacc");
-    expect(gameFromPath("/lumina")).toBe("tl");
-    expect(gameFromPath("/lumina/")).toBe("tl");
-    expect(gameFromPath("/LUMINA")).toBe("tl");
+    expect(gameFromPath("/lumina")).toBe("lumina");
+    expect(gameFromPath("/lumina/")).toBe("lumina");
+    expect(gameFromPath("/LUMINA")).toBe("lumina");
     expect(gameFromPath("/")).toBe("aacc");
     expect(gameFromPath("/tl")).toBe("aacc");
     expect(gameFromPath("/nope/lumina")).toBe("aacc");
@@ -131,8 +207,8 @@ describe("game paths", () => {
 
   it("writes each game's path back", () => {
     expect(pathForGame("aacc")).toBe("/aacc");
-    expect(pathForGame("tl")).toBe("/lumina");
-    for (const game of ["aacc", "tl"] as const) expect(gameFromPath(pathForGame(game))).toBe(game);
+    expect(pathForGame("lumina")).toBe("/lumina");
+    for (const game of ["aacc", "lumina"] as const) expect(gameFromPath(pathForGame(game))).toBe(game);
   });
 });
 
@@ -141,6 +217,7 @@ describe("dates, on the visitor's calendar", () => {
     expect(formatDates("2027-03-14T15:00:00Z", "2027-03-16T23:00:00Z")).toBe("Mar 14–16, 2027");
     // 02:00 UTC on the 1st is still the 31st in Chicago.
     expect(formatDates("2027-09-01T02:00:00Z")).toBe("Aug 31, 2027");
+    expect(formatDates("2027-09-01T15:00:00Z", "2027-09-01T15:00:00Z")).toBe("Sep 1, 2027");
     expect(dateBlock("2027-08-30T15:00:00Z", "2027-09-01T20:00:00Z")).toEqual({ month: "AUG", day: "30", through: "–SEP 01" });
   });
 
@@ -150,15 +227,17 @@ describe("dates, on the visitor's calendar", () => {
     expect(proximityLine("2026-12-22T20:00:00Z", "2026-12-01")).toBe("In 3 weeks");
   });
 
-  it("leads the modal line with the type, as meltysite does", () => {
+  it("names the event the way meltysite does, then when it is", () => {
+    expect(eventLabel(byId("ser001"))).toBe("Series");
+    expect(eventLabel(byId("live01"))).toBe("Online");
     expect(whenLine(byId("ser001"))).toBe("Series · Every Monday");
-    expect(whenLine(cleanEvent(dated())!)).toBe("Major · Mar 14–16, 2027 · Starts 10:00 AM CDT");
+    expect(whenLine(cleanEvent(major())!)).toBe("Major · Mar 14–16, 2027 · Starts 10:00 AM CDT");
   });
 });
 
 describe("fetchEvents", () => {
   it("cleans what it downloads", async () => {
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ events: [dated(), { junk: true }] }), { status: 200 }));
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ events: [major(), { junk: true }] }), { status: 200 }));
     expect(await fetchEvents()).toHaveLength(1);
   });
 
@@ -172,8 +251,9 @@ describe("fetchEvents", () => {
 
 describe("requestInvite", () => {
   it("returns a Discord invite and refuses anything else", async () => {
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ url: FIXTURE_INVITES.ser001 }), { status: 200 }));
-    expect(await requestInvite("ser001")).toBe(FIXTURE_INVITES.ser001);
+    const invite = published.invites.ser001!;
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ url: invite }), { status: 200 }));
+    expect(await requestInvite("ser001")).toBe(invite);
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ url: "https://evil.example/" }), { status: 200 }));
     await expect(requestInvite("ser001")).rejects.toBeInstanceOf(InviteError);
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "x" }), { status: 404 }));
@@ -183,7 +263,6 @@ describe("requestInvite", () => {
 
 describe("the page's markup", () => {
   const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(node);
-
   const view = (load: EventsLoad, game: Game = "aacc") => html(<EventsView load={load} game={game} onGame={() => {}} now={NOW} onRetry={() => {}} />);
 
   it("shows one game's page, on North America, with both games linked by path", () => {
@@ -195,29 +274,33 @@ describe("the page's markup", () => {
     expect(page).toContain("Next Online");
     expect(page).toContain("Online Series");
     expect(page).toContain("Example Major 2027");
-    // Lumina's events, in any region, aren't in the AACC tab.
     expect(page).not.toContain("Lumina Weekly Example");
   });
 
-  it("shows only that game's events on the Lumina page", () => {
-    const page = view({ status: "ready", events }, "tl");
+  it("shows only that game's events on the Lumina page, a shared event included", () => {
+    const page = view({ status: "ready", events }, "lumina");
     expect(page).toContain('<a class="navlink" href="/lumina" aria-current="page">Lumina</a>');
     expect(page).toContain(">Lumina Events</h1>");
-    expect(page).toContain("No events listed for North America yet.");
-    expect(page).not.toContain("Example Major 2027");
+    expect(page).toContain("Example Major 2027");
+    expect(page).not.toContain("Example Netplay Open");
   });
 
   it("titles the page after its game", () => {
     expect(pageTitle("aacc")).toBe("AACC Events · melty.here");
-    expect(pageTitle("tl")).toBe("Lumina Events · melty.here");
+    expect(pageTitle("lumina")).toBe("Lumina Events · melty.here");
   });
 
   it("never puts an invite in the page", () => {
     const page = view({ status: "ready", events });
-    for (const invite of Object.values(FIXTURE_INVITES)) expect(page).not.toContain(invite);
+    for (const invite of Object.values(published.invites)) expect(page).not.toContain(invite);
     const modal = html(<EventDetails event={byId("ser001")} titleId="t" onClose={() => {}} />);
     expect(modal).toContain(">Discord<");
     expect(modal).not.toContain("discord.gg");
+  });
+
+  it("names a series' organizer, and no organizer on a standalone event", () => {
+    expect(html(<EventDetails event={byId("ser001")} titleId="t" onClose={() => {}} />)).toContain("Organized by");
+    expect(html(<EventDetails event={byId("maj001")} titleId="t" onClose={() => {}} />)).not.toContain("Organized by");
   });
 
   it("shows a slot's label only when it has an event, and a line for an empty region", () => {

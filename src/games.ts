@@ -6,10 +6,10 @@
 import { GAMES, type Game } from "./shared/events.ts";
 
 /** The path segment of each game's page. Twi Lumina gets its own when it comes out. */
-export const GAME_PATHS: Readonly<Record<Game, string>> = { aacc: "aacc", tl: "lumina" };
+export const GAME_PATHS: Readonly<Record<Game, string>> = { aacc: "aacc", lumina: "lumina" };
 
 /** The names in the navigation and the page title. PLACEHOLDER: wording */
-export const GAME_LABELS: Readonly<Record<Game, string>> = { aacc: "AACC", tl: "Lumina" };
+export const GAME_LABELS: Readonly<Record<Game, string>> = { aacc: "AACC", lumina: "Lumina" };
 
 /** The game a path opens on: its first segment, ignoring case and a trailing slash; else the first game. */
 export function gameFromPath(pathname: string): Game {

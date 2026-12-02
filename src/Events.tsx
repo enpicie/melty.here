@@ -15,7 +15,7 @@ import { ModalBody } from "./components/Modal.tsx";
 import { ExternalLink, Panel, SITE_NAME } from "./components/Page.tsx";
 import { SectionBand } from "./components/SectionBand.tsx";
 import { SubGroup } from "./components/SubGroup.tsx";
-import { dateBlock, fetchEvents, localToday, organizerProfileUrl, proximityLine, regionEvents, regionTabs, TYPE_LABELS, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
+import { dateBlock, fetchEvents, localToday, organizerProfileUrl, proximityLine, eventLabel, regionEvents, regionTabs, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
 import { GAME_LABELS, gameFromPath, pathForGame } from "./games.ts";
 import { InviteError, requestInvite } from "./invite.ts";
 import { REGION_NAMES, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
@@ -168,7 +168,7 @@ export function EventCard({ event, titleId, today }: { event: PublicEvent; title
       }
       heading={event.name}
       blurb={event.description}
-      badge={TYPE_LABELS[event.type]}
+      badge={eventLabel(event)}
       note={proximityLine(event.start_at, today)}
       titleId={titleId}
       content={(close) => <EventDetails event={event} titleId={titleId} onClose={close} />}

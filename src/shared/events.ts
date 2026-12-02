@@ -1,33 +1,32 @@
 /**
  * The contract: what one event in the public events.json is, and the rules that decide what
- * may be shown. Ported from meltysite's site-shared/events.ts.
+ * may be shown. It follows teatime's table schema (teatime docs/events-design.md, section 2;
+ * the schema handoff of 2026-12-02), with the cleaning rules ported from meltysite.
  *
  * Used twice, so neither side has to trust the other:
- *   - the publisher (the Lambda that turns teatime's table into events.json, not built yet)
- *     runs these rules before it writes the file;
+ *   - the publisher (publish.ts, run by the Lambda that turns teatime's table into
+ *     events.json) runs these rules before it writes the file;
  *   - the page runs them again on what it downloads.
  * Running cleanEvent on its own output gives the same output, so the second pass only ever
  * removes what a broken or tampered file added.
  *
  * Discord invites are never in the public file. An event with one carries `discord: true`,
  * and the page asks the invite endpoint for the link only when a visitor asks for it.
- *
- * The type and game values follow the handoff sent to teatime (2026-12-01). If teatime
- * reports different final names, they change here and nowhere else.
  */
 
-/** "series" recurs and has a frequency; the others are one-off and dated from start.gg. */
-export const EVENT_TYPES = ["series", "online", "major", "regional"] as const;
+/** What an event is: a kind and a type. Only these pairs are valid (teatime's schema). */
+export const KINDS = ["series", "standalone"] as const;
+export type Kind = (typeof KINDS)[number];
+export const EVENT_TYPES = ["online", "major", "regional"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
-export type DatedType = Exclude<EventType, "series">;
+const VALID_PAIRS: Readonly<Record<Kind, readonly EventType[]>> = { series: ["online"], standalone: ["online", "major", "regional"] };
 
-export const GAMES = ["aacc", "tl"] as const;
+/** The games this site lists, in teatime's codes. Other codes (a future "twilumina") are dropped. */
+export const GAMES = ["aacc", "lumina"] as const;
 export type Game = (typeof GAMES)[number];
 
-/** Pill and modal names. PLACEHOLDER: wording */
-export const GAME_NAMES: Readonly<Record<Game, string>> = { aacc: "Actress Again Current Code", tl: "Type Lumina" };
-/** Badge names, short enough for a card. PLACEHOLDER: wording */
-export const GAME_SHORT: Readonly<Record<Game, string>> = { aacc: "AACC", tl: "TL" };
+/** Full names. PLACEHOLDER: wording */
+export const GAME_NAMES: Readonly<Record<Game, string>> = { aacc: "Actress Again Current Code", lumina: "Type Lumina" };
 
 export const REGION_IDS = ["north-america", "latam-north", "south-america", "emea", "asia"] as const;
 export type RegionId = (typeof REGION_IDS)[number];
@@ -40,39 +39,44 @@ export const REGION_NAMES: Readonly<Record<RegionId, string>> = {
   asia: "Asia",
 };
 
-/** Hosts a link may point at (a host or any subdomain of it), https only. */
+/** Hosts a link may point at (a host or any subdomain of it), https only. teatime's list. */
 export const LINK_HOSTS = ["start.gg", "challonge.com", "tonamel.com", "discord.gg", "discord.com", "discordapp.com"] as const;
 
 /** Hosts an image link may point at, exactly (not subdomains), https only. */
 export const IMAGE_HOSTS = ["images.start.gg"] as const;
 
-/** The longest text each field keeps, in characters; longer text is cut. */
+/** The longest text each field keeps, in characters; longer text is cut. teatime's caps. */
 export const TEXT_CAPS = { name: 80, organizer_name: 80, frequency: 60, description: 500 } as const;
 
 /** A link longer than this is dropped (cutting a link would break it). */
 export const MAX_LINK_LENGTH = 2000;
 
 /**
- * One event as events.json carries it. A series has `frequency` and may name an organizer;
- * a dated event has `start_at` (and usually `end_at`) and a start.gg `event_url`.
+ * One event as events.json carries it. A series has `frequency` and its organizer; a
+ * standalone event has `start_at` and `end_at`.
  */
 export interface PublicEvent {
   /** teatime's event_id. The invite endpoint looks an event up by it. */
   id: string;
-  game: Game;
+  kind: Kind;
   type: EventType;
+  /** Every game it is for, known codes only, never empty: it shows on each game's page. */
+  games: Game[];
   region: RegionId;
   name: string;
+  /** Series only. */
   frequency?: string;
+  /** Series only (on a standalone event teatime's organizer is whoever created the record). */
   organizer_discord_id?: string;
   organizer_name?: string;
-  /** UTC, YYYY-MM-DDTHH:MM:SSZ, from start.gg. */
+  /** Standalone only. UTC, YYYY-MM-DDTHH:MM:SSZ. */
   start_at?: string;
   /** The same form, on or after start_at. */
   end_at?: string;
   description?: string;
+  /** Never a Discord invite (those are behind `discord`). */
   event_url?: string;
-  /** A community link that is not a Discord invite (those are behind `discord`). */
+  /** Never a Discord invite (those are behind `discord`). */
   community_url?: string;
   /** The event has a Discord invite, served only by the invite endpoint. */
   discord?: true;
@@ -90,8 +94,8 @@ export function isOneOf<T extends string>(list: readonly T[], value: unknown): v
   return typeof value === "string" && (list as readonly string[]).includes(value);
 }
 
-export function isDated(type: EventType): type is DatedType {
-  return type !== "series";
+export function isStandalone(event: Pick<PublicEvent, "kind">): boolean {
+  return event.kind === "standalone";
 }
 
 /** Trimmed text cut to `cap` characters (code points, so no emoji is split), or undefined when empty. */
@@ -133,6 +137,12 @@ export function discordInviteCode(url: string): string | null {
   return match ? match[1]! : null;
 }
 
+/** A link the page may show as a button: allowed, and not a Discord invite. */
+function cleanPublicLink(value: unknown): string | undefined {
+  const link = cleanLink(value);
+  return link && discordInviteCode(link) === null ? link : undefined;
+}
+
 /** A real UTC time in teatime's one form, YYYY-MM-DDTHH:MM:SSZ, or undefined. Kept strings sort as the times do. */
 export function cleanTimestamp(value: unknown): string | undefined {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return undefined;
@@ -148,35 +158,44 @@ function cleanId(value: unknown): string | undefined {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(value) ? value : undefined;
 }
 
+/** The known game codes in `value`, in this site's order, without repeats; unknown codes dropped. */
+export function cleanGames(value: unknown): Game[] {
+  if (!Array.isArray(value)) return [];
+  return GAMES.filter((game) => value.includes(game));
+}
+
 /**
  * The event as the page may show it, or null when it can't be listed:
- *   - left out: no usable id; an unknown game, type or region; no name; a series with no
- *     frequency; a dated event with no usable start_at or no usable event_url;
- *   - dropped from it: unlisted fields; the other kind's fields (a series' times, a dated
- *     event's frequency and organizer); bad links and image links; a community_url that is a
- *     Discord invite; an end_at before start_at;
+ *   - left out: no usable id; a kind and type that aren't a valid pair (a missing kind
+ *     included: never guessed from the type); no known game; an unknown region; no name; a
+ *     series with no frequency; a standalone event with no usable start_at (no dates yet);
+ *   - dropped from it: unlisted fields; the other kind's fields (a series' times, a
+ *     standalone event's frequency and organizer, a standalone online event's community
+ *     link); bad links and image links; a link that is a Discord invite; an end_at before
+ *     start_at;
  *   - cut: text longer than TEXT_CAPS.
  */
 export function cleanEvent(raw: unknown): PublicEvent | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
   const id = cleanId(record.id);
-  const { game, type, region } = record;
-  if (!id || !isOneOf(GAMES, game) || !isOneOf(EVENT_TYPES, type) || !isOneOf(REGION_IDS, region)) return null;
+  const { kind, type, region } = record;
+  if (!id || !isOneOf(KINDS, kind) || !isOneOf(EVENT_TYPES, type) || !VALID_PAIRS[kind].includes(type) || !isOneOf(REGION_IDS, region)) return null;
+  const games = cleanGames(record.games);
+  if (games.length === 0) return null;
   const name = cleanText(record.name, TEXT_CAPS.name);
   if (!name) return null;
 
-  const event: PublicEvent = { id, game, type, region, name };
-  const community = cleanLink(record.community_url);
+  const event: PublicEvent = { id, kind, type, games, region, name };
   const optional: Partial<Record<keyof PublicEvent, string>> = {
     description: cleanText(record.description, TEXT_CAPS.description),
-    event_url: cleanLink(record.event_url),
-    community_url: community && discordInviteCode(community) === null ? community : undefined,
+    event_url: cleanPublicLink(record.event_url),
+    community_url: cleanPublicLink(record.community_url),
     icon_url: cleanImageLink(record.icon_url),
     banner_url: cleanImageLink(record.banner_url),
   };
 
-  if (type === "series") {
+  if (kind === "series") {
     const frequency = cleanText(record.frequency, TEXT_CAPS.frequency);
     if (!frequency) return null;
     event.frequency = frequency;
@@ -184,10 +203,11 @@ export function cleanEvent(raw: unknown): PublicEvent | null {
     optional.organizer_name = cleanText(record.organizer_name, TEXT_CAPS.organizer_name);
   } else {
     const start = cleanTimestamp(record.start_at);
-    if (!start || !optional.event_url) return null;
+    if (!start) return null;
     event.start_at = start;
     const end = cleanTimestamp(record.end_at);
     if (end && end >= start) event.end_at = end;
+    if (type === "online") optional.community_url = undefined;
   }
 
   for (const [key, value] of Object.entries(optional)) {
