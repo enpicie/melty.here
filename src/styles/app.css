@@ -103,3 +103,12 @@
 @media (max-width: 560px) {
   .next-event .event-box { width: 56px; }
 }
+
+/* ---- section labels (Next Major, Next Regional, Next Online, Online Series) ----
+   Larger and in full ink, not meltysite's small muted caps: they are what a visitor scans
+   for, so they read as headings. */
+.subgroup { gap: 10px; }
+.subgroup-label { font-size: 15px; font-weight: 700; letter-spacing: .12em; color: var(--ink); }
+@media (max-width: 560px) {
+  .subgroup-label { font-size: 14px; }
+}
