@@ -96,8 +96,7 @@
 /* ---- a series card's next event: the label, the date box, how close it is ----
    The label sits above the box in the accent text colour, so the date reads as the next
    session at a glance; the box is the same date box majors and regionals lead with. */
-.item-aside { justify-items: center; text-align: center; }
-.next-event { display: grid; justify-items: center; gap: 6px; }
+.next-event { display: grid; gap: 6px; }
 .next-label { font-family: var(--display); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); white-space: nowrap; }
 .next-event .event-box { width: 72px; }
 @media (max-width: 560px) {
@@ -135,10 +134,19 @@
   .site-link-wide { width: 100%; }
 }
 
-/* The series card's right side is a fixed-width column, so the "Next event" date box sits
-   at the same distance from the card's right edge on every card, whatever the line under it
-   says ("Today" or "This weekend"). Wide enough for the longest of those lines; a longer one
-   would wrap inside the column rather than move the box. */
-.item-aside { width: 7.5rem; flex: none; justify-self: end; }
-.next-event { width: 100%; }
-.next-event .item-note { text-align: center; }
+/* One right column on every card (above phone width): the same fixed width on majors,
+   regionals and series, with everything in it centred, so every badge, note, "Next event"
+   label and date box shares one centre line on every card. The column is wide enough for
+   the longest line ("NEXT EVENT", "This weekend": 96px) and pulled 12px into the card's
+   right padding, which puts its centre 54px from the edge: the 72px date box's right edge
+   then sits 18px in, mirroring the icon box's 18px on the left, and the widest text ends
+   about 11px from the border. */
+.item-aside, .next-event { justify-items: center; text-align: center; }
+@media (min-width: 561px) {
+  .item-card .item-meta { width: 96px; margin-right: -12px; flex: none; justify-self: end; justify-items: center; text-align: center; }
+  .item-card .item-meta > *, .next-event > * { white-space: nowrap; }
+}
+
+/* A series' frequency, the line under its name (only series cards pass ItemCard `lines`):
+   italic, so it reads apart from the description under it. */
+.item-text > .item-sub:not(.item-blurb) { font-style: italic; }

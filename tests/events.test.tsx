@@ -368,7 +368,7 @@ describe("the page's markup", () => {
     expect(card).toContain('<span class="event-box"><img src="/notfound.png"');
     expect(card).toContain("Sample Beginner Night");
     expect(card).toContain('<span class="item-sub item-blurb">Casual sets and a small bracket for newer players.\nBring a friend.</span>');
-    expect(card).toContain('<span class="item-note">First Wed. of the month</span>');
+    expect(card).toContain('<span class="item-sub">First Wed. of the month</span>');
     // No date box: the card's right side carries the current edition instead.
     expect(card).not.toContain("date-block");
     expect(seriesCard({ ...byId("ser002"), icon_url: "https://images.start.gg/images/x.png" })).toContain('<img src="https://images.start.gg/images/x.png"');
@@ -387,7 +387,7 @@ describe("the page's markup", () => {
       expect(card).not.toContain("Next event");
       expect(card).not.toContain("date-block");
     }
-    expect(seriesCard(byId("ser003"))).toContain('<span class="item-note">Biweekly</span>');
+    expect(seriesCard(byId("ser003"))).toContain('<span class="item-sub">Biweekly</span>');
   });
 
   it("puts the start.gg banner across the top of the modal, above the name, when there is one", () => {

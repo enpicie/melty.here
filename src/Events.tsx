@@ -226,10 +226,11 @@ export function EventCard({ event, titleId, today }: { event: PublicEvent; title
 
 /**
  * A series' card: its icon box (the start.gg icon, or the placeholder), its name, and its
+ * frequency in italics under the name (so it reads apart from the description), then the
  * description on one clamped line. While its next session for this page's game is still
- * ahead (teatime's current_dates, refreshed weekly), the right side says so plainly:
- * "Next event", the date in the same box majors and regionals use, and how close it is;
- * the frequency moves to the line under the name. Otherwise the right side is the frequency.
+ * ahead (teatime's current_dates, refreshed weekly), the right column says so plainly:
+ * "Next event", the date in the same box majors and regionals use, and how close it is.
+ * Otherwise the right column is empty.
  */
 export function SeriesCard({ event, game, titleId, today, now }: { event: PublicEvent; game: Game; titleId: string; today: string; now: number }) {
   const next = nextSeriesStart(event, game, now);
@@ -238,9 +239,8 @@ export function SeriesCard({ event, game, titleId, today, now }: { event: Public
     <ItemCard
       media={<EventIcon src={event.icon_url} />}
       heading={event.name}
-      lines={block ? [event.frequency] : undefined}
+      lines={[event.frequency]}
       blurb={event.description}
-      note={block ? undefined : event.frequency}
       aside={block && <NextEvent block={block} soon={proximityLine(next, today)} />}
       titleId={titleId}
       content={(close) => <EventDetails event={event} game={game} titleId={titleId} onClose={close} />}
