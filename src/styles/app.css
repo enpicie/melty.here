@@ -1,0 +1,11 @@
+/* melty.here's own layout, on top of meltysite's tokens and views: a slim header in place of
+   the sidebar, the panel at the top of the page instead of centred, and two pill rows. */
+.site-head {
+  display: flex; align-items: center; min-height: 52px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+/* The site name is a domain: shown in lower case, unlike meltysite's uppercase logo. */
+.site-head .logo { text-transform: none; letter-spacing: .06em; font-size: 17px; }
+.stage { align-content: start; }
+.filters { display: grid; gap: 8px; }
+.contents { display: contents; }

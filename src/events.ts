@@ -1,0 +1,230 @@
+/**
+ * The page's data and rules, ported from meltysite's site/src/events.ts: loading events.json,
+ * the regions, what each region's band shows, how close an event is, and the date and type
+ * wording. Added here: the game filter and the one-off online slot. Times arrive in UTC and
+ * are shown on the visitor's own calendar and clock.
+ */
+import { cleanEvent, GAME_SHORT, GAMES, isDated, REGION_IDS, REGION_NAMES, type EventType, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
+
+/** Where events.json lives. Same-origin by default; VITE_EVENTS_URL overrides it at build time. */
+export const EVENTS_URL: string = import.meta.env.VITE_EVENTS_URL || "/events.json";
+
+export class LoadError extends Error {}
+
+/** Every event in the file, each checked again by the shared rules. A failure is a LoadError the page shows. */
+export async function fetchEvents(signal?: AbortSignal, url: string = EVENTS_URL): Promise<PublicEvent[]> {
+  let res: Response;
+  try {
+    res = await fetch(url, { signal, headers: { accept: "application/json" } });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    // PLACEHOLDER: wording
+    throw new LoadError("Couldn't reach the server. Check your connection and try again.");
+  }
+  // PLACEHOLDER: wording
+  if (!res.ok) throw new LoadError(`The server answered ${res.status}.`);
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const events = (body as { events?: unknown } | null)?.events;
+  // PLACEHOLDER: wording
+  if (!Array.isArray(events)) throw new LoadError("The events list came back in an unexpected shape.");
+  return events.map(cleanEvent).filter((event): event is PublicEvent => event !== null);
+}
+
+// PLACEHOLDER: wording
+export const TYPE_LABELS: Readonly<Record<EventType, string>> = { series: "Series", online: "Online", major: "Major", regional: "Regional" };
+
+/** A dated event whose end (end_at, else start_at) has passed at `now`. Series never end. */
+export function isOver(event: PublicEvent, now: number): boolean {
+  if (!isDated(event.type)) return false;
+  const last = event.end_at ?? event.start_at;
+  return last !== undefined && Date.parse(last) < now;
+}
+
+const byName = (a: PublicEvent, b: PublicEvent) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+/** What one region's band shows (meltysite's events design, plus the one-off online slot). */
+export interface RegionEvents {
+  /** The soonest major that isn't over. The `Next Major` slot holds only this. */
+  nextMajor?: PublicEvent;
+  /** The same for regionals. */
+  nextRegional?: PublicEvent;
+  /** The same for one-off online events. */
+  nextOnline?: PublicEvent;
+  /** Every series in the region, by name. Series never end. */
+  series: PublicEvent[];
+  /** What the band shows, counted, so the region's pill and its band can't disagree. */
+  count: number;
+}
+
+/**
+ * One region's band for one game (`null`: every game): the next major, regional and online
+ * event, and the series by name. Dated events that are over at `now` are left out, and so is
+ * one with no start_at, which the rules never let through. Past events, and the ones behind
+ * each slot's next, are not shown, as on meltysite.
+ */
+export function regionEvents(events: readonly PublicEvent[], region: RegionId, game: Game | null, now: number): RegionEvents {
+  const here = events.filter((event) => event.region === region && (game === null || event.game === game) && !isOver(event, now));
+  const soonest = (type: EventType) =>
+    here
+      .filter((event) => event.type === type && event.start_at !== undefined)
+      .sort((a, b) => (a.start_at! < b.start_at! ? -1 : a.start_at! > b.start_at! ? 1 : byName(a, b)))[0];
+  const nextMajor = soonest("major");
+  const nextRegional = soonest("regional");
+  const nextOnline = soonest("online");
+  const series = here.filter((event) => event.type === "series").sort(byName);
+  const slots = [nextMajor, nextRegional, nextOnline].filter(Boolean).length;
+  return { nextMajor, nextRegional, nextOnline, series, count: slots + series.length };
+}
+
+export interface RegionTab {
+  id: RegionId;
+  name: string;
+}
+
+/** One tab per region, in meltysite's order. */
+export function regionTabs(): RegionTab[] {
+  return REGION_IDS.map((id) => ({ id, name: REGION_NAMES[id] }));
+}
+
+/** A game pill: the game and how much it shows across every region. */
+export interface GameOption {
+  id: Game;
+  name: string;
+  count: number;
+}
+
+export function gameOptions(events: readonly PublicEvent[], now: number): GameOption[] {
+  return GAMES.map((game) => ({
+    id: game,
+    name: GAME_SHORT[game],
+    count: REGION_IDS.reduce((total, region) => total + regionEvents(events, region, game, now).count, 0),
+  }));
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The date, YYYY-MM-DD, a moment falls on in the visitor's own time zone. Undefined when `at` isn't a time. */
+export function localDate(at: string | Date): string | undefined {
+  const time = typeof at === "string" ? new Date(at) : at;
+  if (Number.isNaN(time.getTime())) return undefined;
+  const parts = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(time);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
+}
+
+export function localToday(now: Date = new Date()): string {
+  return localDate(now) ?? "";
+}
+
+const DAY_MS = 86_400_000;
+
+function daysBetween(today: string, date: string): number | undefined {
+  const utc = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+    const [year, month, day] = value.split("-").map(Number) as [number, number, number];
+    return Date.UTC(year, month - 1, day);
+  };
+  const from = utc(today);
+  const to = utc(date);
+  if (from === undefined || to === undefined) return undefined;
+  return Math.round((to - from) / DAY_MS);
+}
+
+function weekday(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
+
+// PLACEHOLDER: wording
+const away = (count: number, unit: string) => `In ${count} ${unit}${count === 1 ? "" : "s"}`;
+
+/**
+ * How close a dated event is: `Today`, `Tomorrow`, `This weekend`, then days, weeks, months
+ * and years away, from the visitor's date of `startAt` against `today` (theirs).
+ */
+export function proximityLine(startAt: string | undefined, today: string): string | undefined {
+  const start = startAt === undefined ? undefined : localDate(startAt);
+  const days = start === undefined ? undefined : daysBetween(today, start);
+  if (days === undefined) return undefined;
+  if (days <= 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if ((weekday(start!) === 6 || weekday(start!) === 0) && days <= (7 - weekday(today)) % 7) return "This weekend";
+  if (days <= 6) return away(days, "day");
+  if (days <= 27) return away(Math.round(days / 7), "week");
+  const months = Math.round(days / 30.44);
+  if (months < 12) return away(months, "month");
+  return away(Math.max(1, Math.round(days / 365.25)), "year");
+}
+
+function localDay(at: string): [number, number, number] | undefined {
+  const date = localDate(at);
+  return date === undefined ? undefined : (date.split("-").map(Number) as [number, number, number]);
+}
+
+/** The days an event runs on the visitor's calendar: "Mar 14, 2030", "Mar 14–16, 2030", "Aug 30 – Sep 1, 2030". */
+export function formatDates(startAt: string, endAt?: string): string | undefined {
+  const start = localDay(startAt);
+  if (!start) return undefined;
+  const [sy, sm, sd] = start;
+  const month = (m: number) => MONTHS[m - 1] ?? "";
+  const end = endAt === undefined ? undefined : localDay(endAt);
+  if (!end || end.join() === start.join()) return `${month(sm)} ${sd}, ${sy}`;
+  const [ey, em, ed] = end;
+  if (sy !== ey) return `${month(sm)} ${sd}, ${sy} – ${month(em)} ${ed}, ${ey}`;
+  if (sm !== em) return `${month(sm)} ${sd} – ${month(em)} ${ed}, ${sy}`;
+  return `${month(sm)} ${sd}–${ed}, ${sy}`;
+}
+
+/** When it starts on the visitor's clock, with their zone's short name: "10:00 AM CDT". */
+export function startTime(startAt: string): string | undefined {
+  const time = new Date(startAt);
+  if (Number.isNaN(time.getTime())) return undefined;
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(time).replace(/\s+/g, " ");
+}
+
+/** The card's date block: `MAR` over `14`, with `–16` (or `–SEP 01`) beneath for a range. */
+export interface DateBlock {
+  month: string;
+  day: string;
+  through?: string;
+}
+
+export function dateBlock(startAt: string, endAt?: string): DateBlock | undefined {
+  const start = localDay(startAt);
+  if (!start) return undefined;
+  const [, sm, sd] = start;
+  const month = (m: number) => (MONTHS[m - 1] ?? "").toUpperCase();
+  const day = (d: number) => String(d).padStart(2, "0");
+  const block: DateBlock = { month: month(sm), day: day(sd) };
+  const end = endAt === undefined ? undefined : localDay(endAt);
+  if (!end || end.join() === start.join()) return block;
+  const [, em, ed] = end;
+  return { ...block, through: em === sm ? `–${day(ed)}` : `–${month(em)} ${day(ed)}` };
+}
+
+/** The badge: game, then type. "AACC · Major". */
+export function badge(event: PublicEvent): string {
+  return `${GAME_SHORT[event.game]} · ${TYPE_LABELS[event.type]}`;
+}
+
+/**
+ * The modal's second line, as on meltysite with the game in front:
+ * "AACC · Series · Every Monday", "AACC · Major · Mar 14–16, 2030 · Starts 10:00 AM CDT".
+ */
+export function whenLine(event: PublicEvent): string {
+  const lead = badge(event);
+  if (!isDated(event.type)) return event.frequency ? `${lead} · ${event.frequency}` : lead;
+  const days = event.start_at === undefined ? undefined : formatDates(event.start_at, event.end_at);
+  if (days === undefined) return lead;
+  // PLACEHOLDER: wording ("Starts")
+  return `${lead} · ${days} · Starts ${startTime(event.start_at!)}`;
+}
+
+/** The organizer's Discord profile, which opens in Discord. */
+export function organizerProfileUrl(organizerDiscordId: string): string {
+  return `https://discord.com/users/${organizerDiscordId}`;
+}

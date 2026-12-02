@@ -1,0 +1,272 @@
+/* meltysite's site/src/views.css, copied as-is: the panel, modal, pills, bands, cards and rows.
+   The home-page rules are unused here. */
+#content { outline: none; }
+
+/* ---- stage: the area right of the sidebar; on the inner pages it holds one centred panel ---- */
+.stage {
+  display: grid; justify-items: center; align-content: center; gap: 28px;
+  padding-block: 56px; text-align: center;
+}
+/* Home: the stage fills the screen, so "About the game" is reached by scrolling. The art
+   (when there is any) covers it; until then it is plain dark. */
+.home-stage { position: relative; isolation: isolate; min-height: 100vh; min-height: 100svh; }
+.stage-art { position: absolute; inset: 0; z-index: -1; }
+.stage-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The title is the game's logo (933 x 332, transparent, its own shadow), straight on the stage.
+   Its width: the stage's, at most its natural 933px, and at most what keeps it 45% of the
+   screen's height, so the buttons stay on the first screen of a short window. */
+.home-logo { width: min(100%, 933px, calc(45vh * 933 / 332)); width: min(100%, 933px, calc(45svh * 933 / 332)); }
+.home-logo img { display: block; width: 100%; height: auto; }
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: 760px; }
+.big {
+  display: inline-block; min-width: 160px; padding: 14px 18px; text-decoration: none; text-align: center;
+  background: var(--stage); border: 1.5px solid var(--ink);
+  font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: .12em; text-transform: uppercase;
+}
+a.big, button.big { cursor: pointer; }
+a.big:hover, button.big:hover { border-color: var(--accent); color: var(--accent); }
+.big.fill { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-ink); }
+/* The filled button had no hover: it deepens (and keeps its white text, 6:1 or more). */
+a.big.fill:hover, button.big.fill:hover { color: var(--accent-ink); background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+
+/* ---- the modal (Modal.tsx: the Download and Discord modals, native <dialog>), styled as the inner pages' panel ---- */
+.modal {
+  width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - min(10vh, 80px) - 16px);
+  /* Top-anchored, not centred: switching to a shorter region mustn't move the tabs. */
+  margin: min(10vh, 80px) auto auto;
+  padding: 0; overflow: hidden; color: var(--ink); text-align: left;
+  /* --edge, not ink (2026-11-25): the frame is quieter than what it holds; ink outlines are for the big buttons. */
+  background: var(--panel); border: 1px solid var(--edge);
+}
+.modal::backdrop { background: rgb(0 0 0 / .65); }
+/* Opening: a 200ms fade and settle from 97%, centred (a modal has no anchor to grow from).
+   Closing is instant. With reduced motion asked for, the fade only. */
+@media (prefers-reduced-motion: no-preference) {
+  .modal[open] { transition: opacity var(--dur-modal) var(--ease-out), transform var(--dur-modal) var(--ease-out); }
+  .modal[open]::backdrop { transition: opacity var(--dur-modal) var(--ease-out); }
+  @starting-style {
+    .modal[open] { opacity: 0; transform: scale(0.97); }
+    .modal[open]::backdrop { opacity: 0; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal[open], .modal[open]::backdrop { transition: opacity var(--dur-fast) ease; }
+  @starting-style {
+    .modal[open], .modal[open]::backdrop { opacity: 0; }
+  }
+}
+/* The body scrolls, not the page, when the content is taller than the screen. */
+.modal-body { display: grid; gap: 18px; padding: 26px; max-height: calc(100dvh - min(10vh, 80px) - 18px); /* the dialog's, less its two 1px borders */ overflow-y: auto; }
+.modal-body p { max-width: 60ch; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* An 80-character name with no spaces still wraps in the heading. */
+.modal-head h2 { font-size: 22px; letter-spacing: .12em; text-transform: uppercase; overflow-wrap: anywhere; }
+/* .modal-close is the same small button as the sidebar's Menu: one rule, in site.css. */
+.regions { display: grid; gap: 12px; }
+/* The panels are .stack (display: grid), which would otherwise beat the hidden attribute. */
+.regions [role="tabpanel"][hidden] { display: none; }
+/* Five tabs wrap onto a second row on a phone rather than scrolling sideways. */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab {
+  cursor: pointer; background: var(--stage); border: 1px solid var(--edge); padding: 7px 12px;
+  min-height: var(--control-h); /* 38px; 44px on a phone */
+  font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+
+/* ---- inner page: one centred panel ---- */
+.panel {
+  width: 100%; max-width: 640px; text-align: left;
+  background: var(--panel); border: 1px solid var(--edge); padding: 26px;
+  display: grid; gap: 18px;
+}
+/* A panel of bands may run wider than a panel of prose; the prose inside it stays bounded
+   by .panel p (docs/events-resources-design.md, section 6). */
+.panel.wide { max-width: 1040px; }
+.panel h1 { font-size: 22px; letter-spacing: .12em; text-transform: uppercase; }
+.panel p { max-width: 60ch; }
+.small { font-size: 13px; }
+.stack { display: grid; gap: 10px; }
+.rowlink {
+  display: grid; gap: 2px; text-align: left; width: 100%; text-decoration: none;
+  background: var(--stage); border: 1px solid var(--edge); padding: 12px 14px;
+}
+/* A row that is a link lifts on hover; one with no URL yet (plain text) stays flat. */
+a.rowlink:hover { border-color: var(--accent); background: var(--hover); }
+a.rowlink:hover .ext::after { color: var(--ink); }
+.rowlink strong { font-family: var(--display); letter-spacing: .06em; }
+.rowlink .sub { color: var(--muted); font-size: 13px; }
+/* A Discord server's icon beside the row's text, round as Discord shows it. */
+.rowlink.with-icon { grid-template-columns: 40px 1fr; align-items: center; column-gap: 12px; }
+.row-icon { display: block; border-radius: 50%; }
+.row-text { display: grid; gap: 2px; }
+.rule { border: 0; border-top: 1px dashed var(--line); margin: 0; }
+/* The padding is on the summary, not the box, so the whole closed row is what you tap. */
+details { border: 1px solid var(--edge); background: var(--stage); }
+summary { cursor: pointer; padding: 10px 14px; }
+details .stack { padding: 0 14px 10px; }
+
+/* ---- about: the only thing below the home stage ---- */
+.about { padding-block: 40px; border-top: 1px solid var(--line); }
+.about-inner { max-width: 640px; margin: 0 auto; display: grid; gap: 10px; }
+.about h2 { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; }
+
+/* ---- phone: the home buttons stack in one column and stay on the first screen ---- */
+@media (max-width: 560px) {
+  .stage { padding-block: 24px; gap: 18px; }
+  .buttons { flex-direction: column; align-items: stretch; width: 100%; gap: 8px; }
+  .big { min-width: 0; width: 100%; padding: 12px 14px; }
+  .panel, .modal-body { padding: 18px; }
+}
+
+/* ---- the shared signboard components (SectionBand, SubGroup, ItemCard, ItemRow,
+   FilterPills), used by the events page and, next, the resources page
+   (docs/events-resources-design.md, section 3). Only the tokens above: no new colours. ---- */
+
+/* The pills: one row that filters the scroll below them. Dimmed where a region has nothing,
+   and still selectable, so it is never a wasted click. */
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill {
+  cursor: pointer; background: var(--stage); border: 1px solid var(--edge); padding: 7px 12px;
+  min-height: var(--control-h); /* 38px; 44px on a phone */
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+.pill:hover { color: var(--ink); }
+.pill[aria-checked="true"] { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+.pill-count { font-variant-numeric: tabular-nums; color: var(--muted); }
+.pill[aria-checked="true"] .pill-count { color: var(--ink); }
+/* Not a colour of its own: the same pill, drawn as an empty one. This was a blanket
+   opacity: .55 until 2026-12-01, which composited the label and the border along with
+   the rest of the control: the label landed at 3.04:1 where SC 1.4.3 asks 4.5, and the
+   border at 1.80:1 where SC 1.4.11 asks 3. A dashed edge says the same thing with the
+   label at --muted and the border at --edge, both at full strength. Picking it lifts the
+   dimming: once it is the one you chose, it is no longer the click you were being warned
+   off, so its edge is drawn as solid as any other. */
+.pill.empty { border-style: dashed; }
+.pill.empty[aria-checked="true"] { border-style: solid; }
+
+/* A band: a bounded region of the page, with its tag on the top edge (Noah's ruling,
+   2026-12-01, design section 9; step 1 shipped a ruled header row with no region under it).
+   What bounds it is mostly the fill: the band is --stage inside the panel's --panel, the
+   same step the panel itself is drawn with against the page. The border is --line and not
+   --edge on purpose — the panel outside it and the cards inside it are both --edge, and a
+   fourth box at that strength would be competing with the thing it contains. The tag takes
+   the surrounding --panel, so it reads as a strip laid on the band's top edge rather than
+   a row inside it, and the dots sit at the corner the device wants them at. The body is
+   where banner art can go later (section 7) without anything here committing to it. */
+.bands { display: grid; gap: 28px; }
+.band { display: grid; background: var(--stage); border: 1px solid var(--line); }
+.band-tag { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.band-dots { display: flex; gap: 3px; }
+.band-dots .dot { width: 3px; height: 3px; background: var(--line); }
+.band-index { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .08em; color: var(--accent-text); }
+.band-name { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; }
+.band-count { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.band-body { display: grid; gap: 16px; padding: 14px; }
+
+/* A sub-group: its label, then its items. The label is only ever here, so a group with
+   nothing in it has no label (SubGroup.tsx renders nothing at all). */
+.subgroup { display: grid; gap: 8px; }
+.subgroup-label { font-family: var(--display); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+/* Cards go two-up where there is room for two; a row always takes the whole line. */
+.subgroup-items { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* A card and a row: the button that opens the item's modal. */
+.item-card, .item-row {
+  cursor: pointer; text-align: left; min-width: 0; display: grid; align-items: center; gap: 14px;
+  background: var(--stage); border: 1px solid var(--edge); padding: 12px 14px;
+}
+.item-card { flex: 1 1 420px; grid-template-columns: auto minmax(0, 1fr) auto; }
+.item-row { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) auto; }
+.item-card:hover, .item-row:hover { border-color: var(--accent); background: var(--hover); }
+/* The media slot (section 9, amended 2026-12-01): a bare slot that imposes no ratio and
+   paints nothing. The ratio it used to force — 16:9 — was the resources page's, whose media
+   is one video-shaped image; events puts two squares here instead, so each page's own content
+   sizes and frames itself and the card's first column takes the width that content asks for.
+   Cards still line up because every card on a page carries the same shape. One child centres;
+   two sit side by side, which is what the column flow and the gap are for.
+   The top is kept when an image is taller than the box holding it (a tall infographic shows
+   its title); a square start.gg icon in a square box is cropped by nothing. */
+.item-media { display: grid; grid-auto-flow: column; gap: 8px; place-items: center; }
+.item-media img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.item-text { display: grid; gap: 2px; min-width: 0; }
+/* An 80-character name with no spaces still wraps, on a card and in the modal's heading. */
+.item-heading { font-family: var(--display); letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
+.item-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+/* The clamped line (section 3, added 2026-12-01): the item's own words, exactly one line of
+   them at every width, ellipsised where they do not fit; the whole text is in the modal.
+   nowrap is what holds the line to one: a single unbroken token is cut at the card's edge
+   rather than widening it, which the minmax(0, 1fr) column and .item-text's min-width: 0
+   are what make possible. .item-sub's overflow-wrap has nothing to do while nowrap holds. */
+.item-blurb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-meta { display: grid; gap: 4px; justify-items: end; text-align: right; }
+/* --line-soft, the same as the .event-box boxes on the card's other side (2026-12-01): the
+   two sit at one depth inside the card, so they take one line value, and the quieter of the
+   two — the card's own --edge is the boundary that does the work, and the badge's own word is
+   what carries its meaning. (.item-media itself paints nothing, border included.) */
+.item-badge { font-family: var(--display); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line-soft); padding: 2px 6px; }
+.item-note { font-size: 12px; letter-spacing: .06em; color: var(--muted); }
+
+/* ---- events (pages/Events.tsx) ---- */
+/* One of the card's two leading boxes — the icon, then the date (section 9, 2026-12-01).
+   Neat squares, the same size as each other: Noah, "icons are forced into squares for at
+   least startgg and this is just clean". The frame lives here rather than on .item-media so
+   there is one box per thing and not a box around the pair. Every dated card carries both of
+   them — an event with no usable icon shows the placeholder (section 9, amended 2026-12-01),
+   so the date boxes line up down a band. The square also fits the date better than 16:9 did —
+   a cross-month range runs to three lines (AUG / 30 / –SEP 01) with room to spare. */
+.event-box { width: 76px; aspect-ratio: 1; overflow: hidden; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--line-soft); }
+/* The card's date block: the month over the day, the rest of a range beneath. */
+.date-block { display: grid; justify-items: center; align-content: center; font-family: var(--display); line-height: 1.1; }
+.date-month { font-size: 11px; letter-spacing: .14em; color: var(--muted); }
+.date-day { font-size: 22px; font-weight: 700; }
+.date-through { font-size: 11px; color: var(--muted); }
+/* The organizer's own line breaks are kept; the text is never markup. */
+.event-description { white-space: pre-line; overflow-wrap: anywhere; }
+.event-links { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* ---- narrow: one column, the card tightened into the shape of a row ---- */
+@media (max-width: 900px) {
+  .item-card { flex-basis: 100%; gap: 10px; }
+  .event-box { width: 64px; }
+  .date-day { font-size: 18px; }
+}
+/* A phone: the pills scroll sideways in one row instead of wrapping onto several, and the
+   badge and the note sit under the name rather than squeezing it. */
+@media (max-width: 720px) {
+  .pills { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; }
+  .pill { flex: 0 0 auto; }
+  /* The strip hid up to two thirds of itself here and said nothing about it (2026-12-01).
+     An edge with pills past it fades out, so the strip reads as continuing past it, and the
+     fade is only ever on an edge FilterPills has measured content past — data-more, set from
+     the strip's own scroll position — so it never says there is more where there is not.
+     Costs no height, and needs neither a scrollbar nor a hover, so a phone gets it too.
+     scroll-padding keeps the fade off a pill the arrow keys have just moved focus to: the
+     browser scrolls it the extra 24px clear of the edge instead of under the fade.
+     A mask reads a gradient's alpha, never its colour: the black is "keep this", the
+     transparent end is "fade this out". No colour of any kind is added here. */
+  .pills {
+    scroll-padding-inline: 24px;
+    --fade-end: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    --fade-start: linear-gradient(to right, transparent, #000 24px);
+    --fade-both: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  }
+  .pills[data-more="end"] { -webkit-mask-image: var(--fade-end); mask-image: var(--fade-end); }
+  .pills[data-more="start"] { -webkit-mask-image: var(--fade-start); mask-image: var(--fade-start); }
+  .pills[data-more="start end"] { -webkit-mask-image: var(--fade-both); mask-image: var(--fade-both); }
+}
+@media (max-width: 560px) {
+  .item-card { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "media text" "media meta"; align-items: start; }
+  .item-card .item-media { grid-area: media; }
+  .item-card .item-text { grid-area: text; }
+  .item-card .item-meta { grid-area: meta; }
+  .item-card .item-meta, .item-row .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; text-align: left; }
+  .item-row { grid-template-columns: minmax(0, 1fr); }
+  /* 52px, not less: the date block's three lines still have to fit the square. */
+  .item-media { gap: 6px; }
+  .event-box { width: 52px; }
+  .date-day { font-size: 15px; }
+  .date-month, .date-through { font-size: 10px; }
+}
