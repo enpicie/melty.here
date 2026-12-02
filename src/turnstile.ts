@@ -18,9 +18,13 @@ const SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=exp
 interface TurnstileOptions {
   sitekey: string;
   appearance: "always" | "execute" | "interaction-only";
+  /** "never": an error settles the request once, instead of Turnstile retrying in the background. */
+  retry: "auto" | "never";
   callback: (token: string) => void;
   "error-callback": () => void;
   "expired-callback": () => void;
+  /** An interactive challenge that wasn't solved in time. */
+  "timeout-callback": () => void;
 }
 
 interface TurnstileApi {
@@ -34,20 +38,36 @@ declare global {
   }
 }
 
+/** How long the script may take to load, and how long a whole check may take (a person solving a challenge included). */
+export const SCRIPT_TIMEOUT_MS = 15_000;
+export const CHECK_TIMEOUT_MS = 90_000;
+
 let loading: Promise<TurnstileApi> | undefined;
 
-/** The Turnstile script, loaded once. */
+/**
+ * The Turnstile script, loaded once. Any failure (it didn't load, it loaded without the API,
+ * it took too long) forgets the attempt, so the next click tries again instead of failing
+ * until the page is reloaded.
+ */
 function loadTurnstile(): Promise<TurnstileApi> {
   if (window.turnstile) return Promise.resolve(window.turnstile);
   loading ??= new Promise<TurnstileApi>((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = SCRIPT;
-    script.async = true;
-    script.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("Turnstile didn't load")));
-    script.onerror = () => {
+    const fail = () => {
+      clearTimeout(timer);
       loading = undefined;
+      script.remove();
       reject(new Error("Turnstile didn't load"));
     };
+    const timer = setTimeout(fail, SCRIPT_TIMEOUT_MS);
+    script.src = SCRIPT;
+    script.async = true;
+    script.onload = () => {
+      clearTimeout(timer);
+      if (window.turnstile) resolve(window.turnstile);
+      else fail();
+    };
+    script.onerror = fail;
     document.head.append(script);
   });
   return loading;
@@ -56,20 +76,43 @@ function loadTurnstile(): Promise<TurnstileApi> {
 /**
  * A Turnstile token, from a widget rendered into `container` (where a challenge appears if
  * Cloudflare asks for one). Each token is good for one check, so this runs once per request.
+ * It always settles: with a token, or with an error on failure, expiry, an unsolved challenge
+ * or CHECK_TIMEOUT_MS; and the widget is removed either way, so the next try starts clean.
  */
 export async function turnstileToken(container: HTMLElement, siteKey: string = TURNSTILE_SITE_KEY): Promise<string> {
   const turnstile = await loadTurnstile();
   return new Promise<string>((resolve, reject) => {
-    const widget = turnstile.render(container, {
-      sitekey: siteKey,
-      appearance: "interaction-only",
-      callback: (token) => {
-        resolve(token);
-        // Done with it: the token is used once.
-        setTimeout(() => turnstile.remove(widget), 0);
-      },
-      "error-callback": () => reject(new Error("verification failed")),
-      "expired-callback": () => reject(new Error("verification expired")),
-    });
+    let widget: string | undefined;
+    let settled = false;
+    const settle = (outcome: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      outcome();
+      // Removed after the callback returns: Turnstile is still inside it.
+      setTimeout(() => {
+        if (widget !== undefined) {
+          try {
+            turnstile.remove(widget);
+          } catch {
+            // Already gone.
+          }
+        }
+      }, 0);
+    };
+    const timer = setTimeout(() => settle(() => reject(new Error("verification timed out"))), CHECK_TIMEOUT_MS);
+    try {
+      widget = turnstile.render(container, {
+        sitekey: siteKey,
+        appearance: "interaction-only",
+        retry: "never",
+        callback: (token) => settle(() => resolve(token)),
+        "error-callback": () => settle(() => reject(new Error("verification failed"))),
+        "expired-callback": () => settle(() => reject(new Error("verification expired"))),
+        "timeout-callback": () => settle(() => reject(new Error("verification timed out"))),
+      });
+    } catch {
+      settle(() => reject(new Error("verification failed")));
+    }
   });
 }

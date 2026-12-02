@@ -67,3 +67,9 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "republish_schedule" {
+  description = "How often the publisher republishes on its own, besides every table change (an EventBridge schedule expression)"
+  type        = string
+  default     = "rate(1 hour)"
+}

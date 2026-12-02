@@ -37,10 +37,21 @@ function methodNotAllowed(allow: string): Response {
  */
 async function events(request: Request, env: WorkerEnv): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
-  const object = await env.DATA.get(EVENTS_KEY);
   const headers = { "content-type": "application/json; charset=utf-8" };
-  if (!object) return new Response(JSON.stringify({ error: "Events aren't published yet." }), { status: 503, headers: { ...headers, "cache-control": "no-store" } });
-  const body = request.method === "HEAD" ? null : await object.text();
+  const unavailable = (error: string) => new Response(JSON.stringify({ error }), { status: 503, headers: { ...headers, "cache-control": "no-store" } });
+  let body: string | null;
+  try {
+    const object = await env.DATA.get(EVENTS_KEY);
+    if (!object) {
+      console.error("[events] events.json isn't in the bucket: has the publisher run?");
+      return unavailable("Events aren't published yet.");
+    }
+    body = request.method === "HEAD" ? null : await object.text();
+  } catch (error) {
+    // A brief R2 error: the page shows its own "couldn't load" with a retry, not a raw 500.
+    console.error(`[events] events.json couldn't be read: ${(error as Error).name}`);
+    return unavailable("Events couldn't be read right now.");
+  }
   return new Response(body, { status: 200, headers: { ...headers, "cache-control": "public, max-age=60" } });
 }
 

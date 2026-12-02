@@ -2,9 +2,11 @@
  * The publisher's Lambda entry (handler "index.handler" in the esbuild bundle): the real
  * DynamoDB scan, Secrets Manager and R2 clients around publisher.ts.
  *
- * Invoked two ways:
+ * Invoked three ways:
  *   - by teatime's DynamoDB stream (terraform/publisher: the event source mapping); the
  *     records are ignored, any change means "republish everything";
+ *   - every hour by EventBridge ({"source": "schedule"}, terraform/publisher/schedule.tf), so
+ *     the site heals itself from anything the stream path missed;
  *   - by hand: `aws lambda invoke --function-name meltyhere-publisher-prod ...` with
  *     `{"dryRun": true}` to scan and count without writing (needs no R2 credentials), or
  *     `{}` to publish now.
@@ -53,7 +55,33 @@ export function parseR2Secret(text: string | undefined): R2Credentials {
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.env.TABLE_REGION || process.env.AWS_REGION }));
 let r2: S3Client | undefined;
 
-/** The R2 client, from the secret, made once per warm Lambda. */
+/**
+ * An error R2 gives when the credentials are wrong or revoked: after a token rotation, a warm
+ * Lambda still holds the old keys, so the next attempt should reread the secret.
+ */
+export function isAuthError(error: unknown): boolean {
+  const e = error as { name?: unknown; Code?: unknown; $metadata?: { httpStatusCode?: unknown } } | null;
+  const name = typeof e?.name === "string" ? e.name : typeof e?.Code === "string" ? e.Code : "";
+  const status = e?.$metadata?.httpStatusCode;
+  return ["InvalidAccessKeyId", "SignatureDoesNotMatch", "AccessDenied", "Unauthorized"].includes(name) || status === 401 || status === 403;
+}
+
+/**
+ * Runs `attempt`; when it fails with an auth error, calls `reset` (forget the cached client)
+ * and tries once more. Any other error, or a second auth error, is thrown.
+ */
+export async function withFreshCredentialsOnAuthError<T>(attempt: () => Promise<T>, reset: () => void): Promise<T> {
+  try {
+    return await attempt();
+  } catch (error) {
+    if (!isAuthError(error)) throw error;
+    console.warn("[publisher] R2 refused the cached credentials; rereading the secret and retrying once");
+    reset();
+    return attempt();
+  }
+}
+
+/** The R2 client, from the secret, made once per warm Lambda (forgotten after an auth error). */
 async function r2Client(): Promise<S3Client> {
   if (r2) return r2;
   const secrets = new SecretsManagerClient({});
@@ -71,7 +99,8 @@ async function scanTable(): Promise<RawItem[]> {
   const items: RawItem[] = [];
   let startKey: Record<string, unknown> | undefined;
   do {
-    const page = await dynamo.send(new ScanCommand({ TableName: env("TABLE_NAME"), ExclusiveStartKey: startKey }));
+    // Consistent: the scan sees the very write whose stream record triggered this run.
+    const page = await dynamo.send(new ScanCommand({ TableName: env("TABLE_NAME"), ExclusiveStartKey: startKey, ConsistentRead: true }));
     items.push(...((page.Items ?? []) as RawItem[]));
     startKey = page.LastEvaluatedKey;
   } while (startKey);
@@ -81,14 +110,21 @@ async function scanTable(): Promise<RawItem[]> {
 export async function handler(event: unknown): Promise<PublishSummary> {
   const dryRun = typeof event === "object" && event !== null && (event as { dryRun?: unknown }).dryRun === true;
   const records = Array.isArray((event as { Records?: unknown } | null)?.Records) ? (event as { Records: unknown[] }).Records.length : 0;
-  console.log(`[publisher] ${records > 0 ? `${records} stream record(s)` : "invoked by hand"}`);
+  const scheduled = typeof event === "object" && event !== null && (event as { source?: unknown }).source === "schedule";
+  console.log(`[publisher] ${records > 0 ? `${records} stream record(s)` : scheduled ? "hourly republish" : "invoked by hand"}`);
   return runPublisher(
     {
       scan: scanTable,
-      put: async (bucket, key, body, options) => {
-        const client = await r2Client();
-        await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: options.contentType, CacheControl: options.cacheControl }));
-      },
+      put: (bucket, key, body, options) =>
+        withFreshCredentialsOnAuthError(
+          async () => {
+            const client = await r2Client();
+            await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: options.contentType, CacheControl: options.cacheControl }));
+          },
+          () => {
+            r2 = undefined;
+          },
+        ),
       log: (line) => console.log(line),
     },
     { bucket: env("R2_BUCKET") },

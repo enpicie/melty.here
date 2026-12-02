@@ -48,6 +48,17 @@ describe("the Worker", () => {
     expect(await head.text()).toBe("");
   });
 
+  it("answers a brief R2 error with a 503 the page can retry, not a crash", async () => {
+    const e = env();
+    e.DATA = { get: async () => { throw new Error("R2 hiccup"); } };
+    const logs = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await handle(at("/events.json"), e);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(logs).toHaveBeenCalledOnce();
+    logs.mockRestore();
+  });
+
   it("says 503 until the publisher has written events.json", async () => {
     const res = await handle(at("/events.json"), env({}));
     expect(res.status).toBe(503);
@@ -65,8 +76,9 @@ describe("the Worker", () => {
 
   it("sends POST /api/invite to the invite endpoint", async () => {
     const e = env();
-    // No secret configured: the endpoint refuses, and reads nothing.
-    expect((await handle(at("/api/invite", "POST", JSON.stringify({ id: "abc123", token: "t" })), e)).status).toBe(403);
+    // No secret configured: the endpoint says the setup is broken, and reads nothing.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await handle(at("/api/invite", "POST", JSON.stringify({ id: "abc123", token: "t" })), e)).status).toBe(500);
     expect(e.reads).toEqual([]);
     expect(e.assets).not.toHaveBeenCalled();
   });

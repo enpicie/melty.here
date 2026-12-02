@@ -32,10 +32,27 @@ export function pageTitle(game: Game): string {
   return `${panelTitle(game)} · ${SITE_NAME}`;
 }
 
+const MINUTE_MS = 60_000;
+/** How old the shown events may get in an open tab before they are fetched again. */
+export const REFRESH_MS = 15 * MINUTE_MS;
+
+/** The current time, updated every `everyMs`, so what depends on it re-renders. */
+function useNow(everyMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs]);
+  return now;
+}
+
 export function Events() {
   const [load, setLoad] = useState<EventsLoad>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [game, setGame] = useState<Game>(() => gameFromPath(window.location.pathname));
+  const now = useNow(MINUTE_MS);
+  /** When the shown events were fetched (0: not yet). */
+  const loadedAt = useRef(0);
 
   // Back and Forward move between the games the visitor switched through (GameNav pushes them).
   useEffect(() => {
@@ -55,14 +72,43 @@ export function Events() {
     const controller = new AbortController();
     setLoad({ status: "loading" });
     fetchEvents(controller.signal)
-      .then((events) => setLoad({ status: "ready", events }))
+      .then((events) => {
+        setLoad({ status: "ready", events });
+        loadedAt.current = Date.now();
+      })
       .catch((error: Error) => {
         if (error.name !== "AbortError") setLoad({ status: "error", message: error.message });
       });
     return () => controller.abort();
   }, [attempt]);
 
-  return <EventsView load={load} game={game} onGame={setGame} now={Date.now()} onRetry={() => setAttempt((n) => n + 1)} />;
+  // A tab left open stays current: the clock ticks every minute (finished events drop off,
+  // "Today" and "Next event" move on), and the events are fetched again every 15 minutes, or
+  // on coming back to a tab older than that. A background refresh that fails keeps what is
+  // shown rather than replacing it with an error.
+  useEffect(() => {
+    const controller = new AbortController();
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || loadedAt.current === 0 || Date.now() - loadedAt.current < REFRESH_MS) return;
+      fetchEvents(controller.signal)
+        .then((events) => {
+          setLoad((current) => (current.status === "ready" ? { status: "ready", events } : current));
+          loadedAt.current = Date.now();
+        })
+        .catch(() => {
+          // Keep showing what is there; the next tick tries again.
+        });
+    };
+    const timer = setInterval(refresh, MINUTE_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
+  return <EventsView load={load} game={game} onGame={setGame} now={now} onRetry={() => setAttempt((n) => n + 1)} />;
 }
 
 /** The page for one game and one state of the load; `now` is the moment it is drawn. */

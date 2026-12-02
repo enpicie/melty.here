@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { fixtureItems } from "../dev/fixture.ts";
-import { parseR2Secret } from "../publisher/lambda.ts";
+import { isAuthError, parseR2Secret, withFreshCredentialsOnAuthError } from "../publisher/lambda.ts";
 import { EVENTS_KEY, INVITES_KEY, runPublisher, type PutOptions } from "../publisher/publisher.ts";
 
 const NOW = Date.parse("2026-12-01T18:00:00Z");
@@ -81,5 +81,40 @@ describe("parseR2Secret", () => {
     } catch (error) {
       expect((error as Error).message).not.toContain("visible");
     }
+  });
+});
+
+describe("a credential change while the Lambda is warm", () => {
+  it("recognises R2's auth errors, by name or status", () => {
+    expect(isAuthError({ name: "InvalidAccessKeyId" })).toBe(true);
+    expect(isAuthError({ name: "SignatureDoesNotMatch" })).toBe(true);
+    expect(isAuthError({ name: "Whatever", $metadata: { httpStatusCode: 403 } })).toBe(true);
+    expect(isAuthError({ name: "InternalError", $metadata: { httpStatusCode: 500 } })).toBe(false);
+    expect(isAuthError(new Error("socket hang up"))).toBe(false);
+    expect(isAuthError(null)).toBe(false);
+  });
+
+  it("rereads the secret and retries once after an auth error", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const reset = vi.fn();
+    let calls = 0;
+    const attempt = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw Object.assign(new Error("old key"), { name: "InvalidAccessKeyId" });
+      return "written";
+    });
+    expect(await withFreshCredentialsOnAuthError(attempt, reset)).toBe("written");
+    expect(reset).toHaveBeenCalledOnce();
+    expect(attempt).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't retry other errors, and gives up after a second auth error", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const reset = vi.fn();
+    await expect(withFreshCredentialsOnAuthError(async () => { throw new Error("R2 down"); }, reset)).rejects.toThrow("R2 down");
+    expect(reset).not.toHaveBeenCalled();
+    const denied = vi.fn(async () => { throw Object.assign(new Error("denied"), { name: "AccessDenied" }); });
+    await expect(withFreshCredentialsOnAuthError(denied, reset)).rejects.toThrow("denied");
+    expect(denied).toHaveBeenCalledTimes(2);
   });
 });
