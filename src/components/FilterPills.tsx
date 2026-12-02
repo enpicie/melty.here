@@ -1,5 +1,5 @@
 /**
- * The nav both pages filter with (docs/events-resources-design.md, section 3): one pill per
+ * The nav both pages filter with (meltysite's docs/events-resources-design.md, section 3): one pill per
  * option carrying its count, after an `All …` pill when the page gives one an `allLabel`. An
  * option with no items is dimmed and still selectable, so it is never a wasted click.
  *

@@ -244,12 +244,6 @@ export function nextSeriesStart(event: PublicEvent, game: Game, now: number): st
   return start !== undefined && Date.parse(start) > now ? start : undefined;
 }
 
-/** A short date on the visitor's calendar, for a card's corner: "DEC 10". Undefined when `at` isn't a time. */
-export function shortDate(at: string): string | undefined {
-  const day = localDay(at);
-  return day && `${(MONTHS[day[1] - 1] ?? "").toUpperCase()} ${day[2]}`;
-}
-
 /**
  * The modal's second line, as on meltysite, plus a series' next session for the page's game
  * while it is still ahead: "Series · Every Monday · Next Dec 10, 2026 · Starts 7:00 PM CST".

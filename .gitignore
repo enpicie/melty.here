@@ -8,3 +8,16 @@ dist/
 .wrangler/
 dev/events.local.json
 publisher/dist/
+# Copies of the local sample (it holds real invites), whatever they're renamed to.
+dev/events.local*
+# Wrangler's local secrets (developers.cloudflare.com/workers/configuration/secrets/).
+.dev.vars*
+# Terraform run locally: state lives in S3, but these would hold it or its inputs (the R2 key).
+.terraform/
+*.tfstate*
+*.tfvars
+coverage/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

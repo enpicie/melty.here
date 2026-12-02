@@ -1,5 +1,5 @@
 /**
- * One item you can open (docs/events-resources-design.md, section 3): a media slot, the
+ * One item you can open (meltysite's docs/events-resources-design.md, section 3): a media slot, the
  * item's function as an uppercase heading, its supporting lines, and a badge with a quiet
  * note beside it. The whole card is the button that opens the item's modal — the site's one
  * modal (Modal.tsx), unchanged.

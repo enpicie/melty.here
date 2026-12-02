@@ -1,5 +1,6 @@
-/* meltysite's site/src/views.css, copied as-is: the panel, modal, pills, bands, cards and rows.
-   The home-page rules are unused here. */
+/* meltysite's site/src/views.css, copied: the panel, modal, pills, bands and cards. The
+   home-page rules are unused here. Removed since the copy: the row styles (.rowlink,
+   .row-icon, .row-text, .item-row), once melty.here's row component was gone. */
 #content { outline: none; }
 
 /* ---- stage: the area right of the sidebar; on the inner pages it holds one centred panel ---- */
@@ -82,25 +83,12 @@ a.big.fill:hover, button.big.fill:hover { color: var(--accent-ink); background: 
   display: grid; gap: 18px;
 }
 /* A panel of bands may run wider than a panel of prose; the prose inside it stays bounded
-   by .panel p (docs/events-resources-design.md, section 6). */
+   by .panel p (meltysite's docs/events-resources-design.md, section 6). */
 .panel.wide { max-width: 1040px; }
 .panel h1 { font-size: 22px; letter-spacing: .12em; text-transform: uppercase; }
 .panel p { max-width: 60ch; }
 .small { font-size: 13px; }
 .stack { display: grid; gap: 10px; }
-.rowlink {
-  display: grid; gap: 2px; text-align: left; width: 100%; text-decoration: none;
-  background: var(--stage); border: 1px solid var(--edge); padding: 12px 14px;
-}
-/* A row that is a link lifts on hover; one with no URL yet (plain text) stays flat. */
-a.rowlink:hover { border-color: var(--accent); background: var(--hover); }
-a.rowlink:hover .ext::after { color: var(--ink); }
-.rowlink strong { font-family: var(--display); letter-spacing: .06em; }
-.rowlink .sub { color: var(--muted); font-size: 13px; }
-/* A Discord server's icon beside the row's text, round as Discord shows it. */
-.rowlink.with-icon { grid-template-columns: 40px 1fr; align-items: center; column-gap: 12px; }
-.row-icon { display: block; border-radius: 50%; }
-.row-text { display: grid; gap: 2px; }
 .rule { border: 0; border-top: 1px dashed var(--line); margin: 0; }
 /* The padding is on the summary, not the box, so the whole closed row is what you tap. */
 details { border: 1px solid var(--edge); background: var(--stage); }
@@ -120,9 +108,9 @@ details .stack { padding: 0 14px 10px; }
   .panel, .modal-body { padding: 18px; }
 }
 
-/* ---- the shared signboard components (SectionBand, SubGroup, ItemCard, ItemRow,
-   FilterPills), used by the events page and, next, the resources page
-   (docs/events-resources-design.md, section 3). Only the tokens above: no new colours. ---- */
+/* ---- the shared signboard components (SectionBand, SubGroup, ItemCard, FilterPills), used
+   by the events page and, next, the resources page (meltysite's
+   docs/events-resources-design.md, section 3). Only the tokens above: no new colours. ---- */
 
 /* The pills: one row that filters the scroll below them. Dimmed where a region has nothing,
    and still selectable, so it is never a wasted click. */
@@ -173,14 +161,13 @@ details .stack { padding: 0 14px 10px; }
 /* Cards go two-up where there is room for two; a row always takes the whole line. */
 .subgroup-items { display: flex; flex-wrap: wrap; gap: 10px; }
 
-/* A card and a row: the button that opens the item's modal. */
-.item-card, .item-row {
+/* A card: the button that opens the item's modal. */
+.item-card {
   cursor: pointer; text-align: left; min-width: 0; display: grid; align-items: center; gap: 14px;
   background: var(--stage); border: 1px solid var(--edge); padding: 12px 14px;
 }
 .item-card { flex: 1 1 420px; grid-template-columns: auto minmax(0, 1fr) auto; }
-.item-row { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) auto; }
-.item-card:hover, .item-row:hover { border-color: var(--accent); background: var(--hover); }
+.item-card:hover { border-color: var(--accent); background: var(--hover); }
 /* The media slot (section 9, amended 2026-12-01): a bare slot that imposes no ratio and
    paints nothing. The ratio it used to force — 16:9 — was the resources page's, whose media
    is one video-shaped image; events puts two squares here instead, so each page's own content
@@ -262,8 +249,7 @@ details .stack { padding: 0 14px 10px; }
   .item-card .item-media { grid-area: media; }
   .item-card .item-text { grid-area: text; }
   .item-card .item-meta { grid-area: meta; }
-  .item-card .item-meta, .item-row .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; text-align: left; }
-  .item-row { grid-template-columns: minmax(0, 1fr); }
+  .item-card .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; text-align: left; }
   /* 52px, not less: the date block's three lines still have to fit the square. */
   .item-media { gap: 6px; }
   .event-box { width: 52px; }

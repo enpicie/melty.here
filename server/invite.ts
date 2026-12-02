@@ -24,7 +24,7 @@ export interface DataBucket {
 export interface InviteEnv {
   /** R2 binding to the private bucket (melty-here) the publisher writes to. */
   DATA: DataBucket;
-  /** Turnstile secret key (a Pages secret). */
+  /** Turnstile secret key (a Worker secret). */
   TURNSTILE_SECRET_KEY: string;
 }
 

@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fixtureItems, fixturePublished } from "../dev/fixture.ts";
 import { EventDetails, EventsView, pageTitle, RegionBand, SeriesCard, type EventsLoad } from "../src/Events.tsx";
-import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, isTournament, nextSeriesStart, proximityLine, regionEvents, shortDate, sortSeries, whenLine } from "../src/events.ts";
+import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, isTournament, nextSeriesStart, proximityLine, regionEvents, sortSeries, whenLine } from "../src/events.ts";
 import { gameFromPath, pathForGame } from "../src/games.ts";
 import { InviteError, requestInvite } from "../src/invite.ts";
 import { cleanEvent, discordInviteCode, type Game } from "../src/shared/events.ts";
@@ -347,7 +347,6 @@ describe("a series' next session (teatime's current_dates, per game)", () => {
     expect(whenLine(byId("ser001"), NOW, "aacc")).toBe("Series · Every Monday · Next Dec 6, 2026 · Starts 7:00 PM CST");
     expect(whenLine(byId("ser001"), NOW)).toBe("Series · Every Monday");
     expect(whenLine(byId("ser003"), NOW, "lumina")).toBe("Series · Biweekly");
-    expect(shortDate("2026-12-07T01:00:00Z")).toBe("DEC 6");
   });
 });
 

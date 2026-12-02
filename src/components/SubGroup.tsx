@@ -1,6 +1,6 @@
 /**
  * A small uppercase label over a set of items (`NEXT MAJOR`, `MECHANICAL`), from
- * docs/events-resources-design.md, section 3. It renders nothing at all — the label
+ * meltysite's docs/events-resources-design.md, section 3. It renders nothing at all — the label
  * included — when there are no items: that is the whole of Noah's "the label should not
  * appear if there is not an event to show", so both pages get the rule from here and
  * neither page implements it.

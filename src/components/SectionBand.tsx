@@ -1,5 +1,5 @@
 /**
- * A named part of a page (docs/events-resources-design.md, section 3): a small tag on the
+ * A named part of a page (meltysite's docs/events-resources-design.md, section 3): a small tag on the
  * band's top edge carrying four dots, an accent-coloured two-digit index and the name in
  * uppercase, with an optional count on the right, and the part's body below it.
  *
