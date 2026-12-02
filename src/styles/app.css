@@ -92,3 +92,14 @@
    one. Empty (most visitors), it takes no room. */
 .turnstile-slot { flex-basis: 100%; }
 .turnstile-slot:empty { display: none; }
+
+/* ---- a series card's next event: the label, the date box, how close it is ----
+   The label sits above the box in the accent text colour, so the date reads as the next
+   session at a glance; the box is the same date box majors and regionals lead with. */
+.item-aside { justify-items: center; text-align: center; }
+.next-event { display: grid; justify-items: center; gap: 6px; }
+.next-label { font-family: var(--display); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); white-space: nowrap; }
+.next-event .event-box { width: 72px; }
+@media (max-width: 560px) {
+  .next-event .event-box { width: 56px; }
+}

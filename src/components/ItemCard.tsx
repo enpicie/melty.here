@@ -29,6 +29,7 @@ export function ItemCard({
   blurb,
   badge,
   note,
+  aside,
   titleId,
   content,
 }: {
@@ -38,6 +39,8 @@ export function ItemCard({
   blurb?: string;
   badge?: string;
   note?: string;
+  /** The card's right side drawn by the page, in place of the badge and note (melty.here's series cards). */
+  aside?: ReactNode;
   titleId: string;
   content: (close: () => void) => ReactNode;
 }) {
@@ -52,11 +55,15 @@ export function ItemCard({
         ))}
         {blurb && <span className="item-sub item-blurb">{blurb}</span>}
       </span>
-      {(badge || note) && (
-        <span className="item-meta">
-          {badge && <span className="item-badge">{badge}</span>}
-          {note && <span className="item-note">{note}</span>}
-        </span>
+      {aside ? (
+        <span className="item-meta item-aside">{aside}</span>
+      ) : (
+        (badge || note) && (
+          <span className="item-meta">
+            {badge && <span className="item-badge">{badge}</span>}
+            {note && <span className="item-note">{note}</span>}
+          </span>
+        )
       )}
     </>
   );

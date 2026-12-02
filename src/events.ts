@@ -197,21 +197,16 @@ export function dateBlock(startAt: string, endAt?: string): DateBlock | undefine
   return { ...block, through: em === sm ? `–${day(ed)}` : `–${month(em)} ${day(ed)}` };
 }
 
-/** A series' current edition, from teatime's current_start_at / current_end_at. */
-export interface Session {
-  start: string;
-  end: string;
-}
-
 /**
- * The edition a series' start.gg link leads to, while it hasn't ended at `now` (so it is
- * either coming up or under way); undefined when there is none or it is over, and the card
- * falls back to the frequency. The end is current_end_at, else current_start_at.
+ * When a series' next `game` session starts (teatime's current_dates[game].start_at), only
+ * while that is still ahead of `now`; undefined when there is none or it has started, and
+ * the card shows the frequency instead. Per game: Midweek Melting's AACC and Lumina sessions
+ * fall on different days.
  */
-export function currentSession(event: PublicEvent, now: number): Session | undefined {
-  if (isStandalone(event) || event.current_start_at === undefined) return undefined;
-  const end = event.current_end_at ?? event.current_start_at;
-  return Date.parse(end) < now ? undefined : { start: event.current_start_at, end };
+export function nextSeriesStart(event: PublicEvent, game: Game, now: number): string | undefined {
+  if (isStandalone(event)) return undefined;
+  const start = event.current_dates?.[game]?.start_at;
+  return start !== undefined && Date.parse(start) > now ? start : undefined;
 }
 
 /** A short date on the visitor's calendar, for a card's corner: "DEC 10". Undefined when `at` isn't a time. */
@@ -221,19 +216,19 @@ export function shortDate(at: string): string | undefined {
 }
 
 /**
- * The modal's second line, as on meltysite, plus a series' current edition while it hasn't
- * ended: "Series · Every Monday · Next Dec 10, 2026 · Starts 7:00 PM CST".
+ * The modal's second line, as on meltysite, plus a series' next session for the page's game
+ * while it is still ahead: "Series · Every Monday · Next Dec 10, 2026 · Starts 7:00 PM CST".
  * Otherwise as on meltysite: the type, then the frequency or the days and
  * start time: "Series · Every Monday", "Major · Mar 14–16, 2030 · Starts 10:00 AM CDT".
  */
-export function whenLine(event: PublicEvent, now: number = Date.now()): string {
+export function whenLine(event: PublicEvent, now: number = Date.now(), game?: Game): string {
   const lead = eventLabel(event);
   if (!isStandalone(event)) {
     const line = event.frequency ? `${lead} · ${event.frequency}` : lead;
-    const session = currentSession(event, now);
-    const days = session && formatDates(session.start, session.end);
+    const next = game && nextSeriesStart(event, game, now);
+    const day = next && formatDates(next);
     // PLACEHOLDER: wording ("Next", "Starts")
-    return days ? `${line} · Next ${days} · Starts ${startTime(session.start)}` : line;
+    return day ? `${line} · Next ${day} · Starts ${startTime(next)}` : line;
   }
   const days = event.start_at === undefined ? undefined : formatDates(event.start_at, event.end_at);
   if (days === undefined) return lead;

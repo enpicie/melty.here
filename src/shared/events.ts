@@ -70,12 +70,12 @@ export interface PublicEvent {
   organizer_discord_id?: string;
   organizer_name?: string;
   /**
-   * Series only: when the tournament its start.gg link leads to right now starts and ends,
-   * UTC, refreshed by teatime daily. May be in the past (the link still on a finished
-   * edition): the page shows it only while it hasn't ended.
+   * Online events only (series or standalone), per game: the start of that game's soonest
+   * upcoming event at the tournament the start.gg link leads to now, and the tournament's
+   * end. Refreshed weekly by teatime, so a start in the past is normal: the page shows a
+   * date only while it is still ahead. Keys are only this event's own games.
    */
-  current_start_at?: string;
-  current_end_at?: string;
+  current_dates?: Partial<Record<Game, CurrentDate>>;
   /** Standalone only. UTC, YYYY-MM-DDTHH:MM:SSZ. */
   start_at?: string;
   /** The same form, on or after start_at. */
@@ -89,6 +89,13 @@ export interface PublicEvent {
   discord?: true;
   icon_url?: string;
   banner_url?: string;
+}
+
+/** One game's entry in current_dates. UTC, YYYY-MM-DDTHH:MM:SSZ. */
+export interface CurrentDate {
+  start_at: string;
+  /** The tournament's end, on or after start_at. */
+  end_at?: string;
 }
 
 export interface EventsFile {
@@ -172,13 +179,33 @@ export function cleanGames(value: unknown): Game[] {
 }
 
 /**
+ * teatime's current_dates, kept only for `games` (the event's own known games), each with a
+ * real start_at and an end_at on or after it (else no end). Undefined when nothing is left.
+ */
+export function cleanCurrentDates(value: unknown, games: readonly Game[]): Partial<Record<Game, CurrentDate>> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const map = value as Record<string, unknown>;
+  const kept: Partial<Record<Game, CurrentDate>> = {};
+  for (const game of games) {
+    const entry = Object.hasOwn(map, game) ? map[game] : undefined;
+    if (typeof entry !== "object" || entry === null) continue;
+    const start = cleanTimestamp((entry as Record<string, unknown>).start_at);
+    if (!start) continue;
+    const end = cleanTimestamp((entry as Record<string, unknown>).end_at);
+    kept[game] = end && end >= start ? { start_at: start, end_at: end } : { start_at: start };
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
+
+/**
  * The event as the page may show it, or null when it can't be listed:
  *   - left out: no usable id; a kind and type that aren't a valid pair (a missing kind
  *     included: never guessed from the type); no known game; an unknown region; no name; a
  *     series with no frequency; a standalone event with no usable start_at (no dates yet);
  *   - dropped from it: unlisted fields (teatime's synced_at and timezone among them); the
  *     other kind's fields (a series' start_at and end_at, a standalone event's frequency,
- *     organizer and current dates, a standalone online event's community link); bad links
+ *     and organizer, a major's or regional's current_dates, a standalone online event's
+ *     community link); current_dates for games the event isn't for; bad links
  *     and image links; a link that is a Discord invite; an end before its start;
  *   - cut: text longer than TEXT_CAPS.
  */
@@ -208,12 +235,6 @@ export function cleanEvent(raw: unknown): PublicEvent | null {
     event.frequency = frequency;
     optional.organizer_discord_id = cleanDiscordId(record.organizer_discord_id);
     optional.organizer_name = cleanText(record.organizer_name, TEXT_CAPS.organizer_name);
-    const current = cleanTimestamp(record.current_start_at);
-    if (current) {
-      optional.current_start_at = current;
-      const currentEnd = cleanTimestamp(record.current_end_at);
-      if (currentEnd && currentEnd >= current) optional.current_end_at = currentEnd;
-    }
   } else {
     const start = cleanTimestamp(record.start_at);
     if (!start) return null;
@@ -225,6 +246,10 @@ export function cleanEvent(raw: unknown): PublicEvent | null {
 
   for (const [key, value] of Object.entries(optional)) {
     if (value !== undefined) (event as unknown as Record<string, string>)[key] = value;
+  }
+  if (type === "online") {
+    const currentDates = cleanCurrentDates(record.current_dates, games);
+    if (currentDates) event.current_dates = currentDates;
   }
   if (record.discord === true) event.discord = true;
   return event;

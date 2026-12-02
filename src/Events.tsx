@@ -14,7 +14,7 @@ import { ModalBody } from "./components/Modal.tsx";
 import { ExternalLink, Panel, SITE_NAME } from "./components/Page.tsx";
 import { SectionBand } from "./components/SectionBand.tsx";
 import { SubGroup } from "./components/SubGroup.tsx";
-import { currentSession, dateBlock, eventLabel, fetchEvents, localToday, organizerProfileUrl, proximityLine, regionEvents, regionTabs, shortDate, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
+import { dateBlock, eventLabel, fetchEvents, localToday, nextSeriesStart, organizerProfileUrl, proximityLine, regionEvents, regionTabs, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
 import { GAME_LABELS, gameFromPath, pathForGame } from "./games.ts";
 import { InviteError, requestInvite } from "./invite.ts";
 import { TURNSTILE_SITE_KEY, turnstileToken } from "./turnstile.ts";
@@ -120,14 +120,14 @@ export function EventBands({ events, game, now }: { events: readonly PublicEvent
         onSelect={(id) => setRegion(id as RegionId)}
       />
       <div className="bands">
-        <RegionBand key={band.id} region={band.id} name={band.name} shown={band.shown} today={today} now={now} />
+        <RegionBand key={band.id} region={band.id} name={band.name} shown={band.shown} game={game} today={today} now={now} />
       </div>
     </>
   );
 }
 
 /** One region's band: its dated slots, then its series, or one line saying there is nothing yet. */
-export function RegionBand({ region, name, shown, today, now }: { region: RegionId; name: string; shown: RegionEvents; today: string; now: number }) {
+export function RegionBand({ region, name, shown, game, today, now }: { region: RegionId; name: string; shown: RegionEvents; game: Game; today: string; now: number }) {
   const slot = (event: PublicEvent | undefined) => (event ? [event] : []);
   return (
     // PLACEHOLDER: wording ("<Region> Events")
@@ -148,7 +148,7 @@ export function RegionBand({ region, name, shown, today, now }: { region: Region
             {(event) => <EventCard key={event.id} event={event} titleId={`events-${region}-online`} today={today} />}
           </SubGroup>
           <SubGroup label="Online Series" items={shown.series}>
-            {(event, at) => <SeriesCard key={event.id} event={event} titleId={`events-${region}-series-${at}`} today={today} now={now} />}
+            {(event, at) => <SeriesCard key={event.id} event={event} game={game} titleId={`events-${region}-series-${at}`} today={today} now={now} />}
           </SubGroup>
         </>
       )}
@@ -179,24 +179,37 @@ export function EventCard({ event, titleId, today }: { event: PublicEvent; title
 
 /**
  * A series' card: its icon box (the start.gg icon, or the placeholder), its name, and its
- * description on one clamped line. The right side is its current edition while that hasn't
- * ended (the date, and how close it is), with the frequency moving to the line under the
- * name; otherwise the frequency, as before. Teatime refreshes the current edition daily.
+ * description on one clamped line. While its next session for this page's game is still
+ * ahead (teatime's current_dates, refreshed weekly), the right side says so plainly:
+ * "Next event", the date in the same box majors and regionals use, and how close it is;
+ * the frequency moves to the line under the name. Otherwise the right side is the frequency.
  */
-export function SeriesCard({ event, titleId, today, now }: { event: PublicEvent; titleId: string; today: string; now: number }) {
-  const session = currentSession(event, now);
-  const date = session && shortDate(session.start);
+export function SeriesCard({ event, game, titleId, today, now }: { event: PublicEvent; game: Game; titleId: string; today: string; now: number }) {
+  const next = nextSeriesStart(event, game, now);
+  const block = next ? dateBlock(next) : undefined;
   return (
     <ItemCard
       media={<EventIcon src={event.icon_url} />}
       heading={event.name}
-      lines={date ? [event.frequency] : undefined}
+      lines={block ? [event.frequency] : undefined}
       blurb={event.description}
-      badge={date}
-      note={date ? proximityLine(session.start, today) : event.frequency}
+      note={block ? undefined : event.frequency}
+      aside={block && <NextEvent block={block} soon={proximityLine(next, today)} />}
       titleId={titleId}
-      content={(close) => <EventDetails event={event} titleId={titleId} onClose={close} />}
+      content={(close) => <EventDetails event={event} game={game} titleId={titleId} onClose={close} />}
     />
+  );
+}
+
+/** A series card's right side: the label, then the date box, then how close it is. */
+function NextEvent({ block, soon }: { block: DateBlockText; soon?: string }) {
+  return (
+    <span className="next-event">
+      {/* PLACEHOLDER: wording */}
+      <span className="next-label">Next event</span>
+      <DateBlock block={block} />
+      {soon && <span className="item-note">{soon}</span>}
+    </span>
   );
 }
 
@@ -235,10 +248,10 @@ function EventBanner({ src }: { src: string }) {
 }
 
 /** The modal: the banner, if any; game, type and when; the region; a series' organizer; the description; the links. */
-export function EventDetails({ event, titleId, onClose }: { event: PublicEvent; titleId: string; onClose: () => void }) {
+export function EventDetails({ event, game, titleId, onClose }: { event: PublicEvent; game?: Game; titleId: string; onClose: () => void }) {
   return (
     <ModalBody titleId={titleId} title={event.name} onClose={onClose} banner={event.banner_url && <EventBanner src={event.banner_url} />}>
-      <p className="muted">{whenLine(event)}</p>
+      <p className="muted">{whenLine(event, Date.now(), game)}</p>
       <p className="muted small">{REGION_NAMES[event.region]}</p>
       {event.organizer_name && (
         <p>

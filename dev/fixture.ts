@@ -116,9 +116,12 @@ export function fixtureItems(now: number): RawItem[] {
       description: "Weekly netplay bracket, all levels welcome.",
       event_url: "https://www.start.gg/example-monday-netplay",
       community_url: "https://discord.gg/example-monday",
-      // The edition its link leads to is coming up: the card shows its date.
-      current_start_at: at(now, 6, 1),
-      current_end_at: at(now, 6, 5),
+      // Its next AACC session is ahead: the AACC page shows its date. The lumina entry is
+      // for a game this series isn't listed under, so it is dropped.
+      current_dates: {
+        aacc: { start_at: at(now, 6, 1), end_at: at(now, 6, 5) },
+        lumina: { start_at: at(now, 7, 1), end_at: at(now, 7, 5) },
+      },
       synced_at: at(now, 0, 9),
     }),
     item("ser002", {
@@ -141,8 +144,7 @@ export function fixtureItems(now: number): RawItem[] {
       community_url: "https://discord.com/invite/example-weekly",
       event_url: "https://www.start.gg/lumina-weekly-example",
       // The link still leads to a finished edition: the card falls back to the frequency.
-      current_start_at: at(now, -3, 22),
-      current_end_at: at(now, -2, 2),
+      current_dates: { lumina: { start_at: at(now, -3, 22), end_at: at(now, -2, 2) } },
       synced_at: at(now, 0, 9),
     }),
     // Invalid on purpose: none of these may show.
