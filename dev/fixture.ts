@@ -84,6 +84,28 @@ export function fixtureItems(now: number): RawItem[] {
       end_at: at(now, 4, 17),
       event_url: "https://www.start.gg/tournament/winter-clash-example",
     }),
+    // Two more Latin America North regionals, after reg002: the band's "Show more" folds them.
+    item("reg003", {
+      kind: "standalone",
+      type: "regional",
+      games: ["aacc"],
+      region: "latam-north",
+      name: "Spring Clash Example",
+      start_at: at(now, 30, 17),
+      end_at: at(now, 31, 2),
+      description: "The next regional after Winter Clash, same venue.",
+      event_url: "https://www.start.gg/tournament/spring-clash-example",
+    }),
+    item("reg004", {
+      kind: "standalone",
+      type: "regional",
+      games: ["aacc", "lumina"],
+      region: "latam-north",
+      name: "Example Regional Showdown",
+      start_at: at(now, 18, 16),
+      end_at: at(now, 19, 23),
+      event_url: "https://www.start.gg/tournament/example-regional-showdown",
+    }),
     item("onl002", {
       kind: "standalone",
       type: "online",

@@ -137,7 +137,7 @@ describe("discordInviteCode", () => {
 
 describe("publish: teatime's items to events.json", () => {
   it("publishes the valid sample events and leaves out the invalid ones", () => {
-    expect(events.map((event) => event.id).sort()).toEqual(["live01", "maj001", "onl002", "past01", "reg001", "reg002", "ser001", "ser002", "ser003"]);
+    expect(events.map((event) => event.id).sort()).toEqual(["live01", "maj001", "onl002", "past01", "reg001", "reg002", "reg003", "reg004", "ser001", "ser002", "ser003"]);
     // Pre-migration (no kind, no games), an unknown pair, no dates yet, an unknown game only.
     expect(published.skipped).toBe(4);
   });
@@ -208,6 +208,15 @@ describe("regionEvents", () => {
   it("hides a finished event", () => {
     expect(isOver(byId("past01"), NOW)).toBe(true);
     expect(regionEvents(events, "emea", "aacc", NOW).nextMajor).toBeUndefined();
+  });
+
+  it("keeps the regionals after the next one, soonest first, and counts them", () => {
+    const latam = regionEvents(events, "latam-north", "aacc", NOW);
+    expect(latam.nextRegional?.id).toBe("reg002");
+    expect(latam.moreRegionals.map((event) => event.id)).toEqual(["reg004", "reg003"]);
+    expect(latam.count).toBe(3);
+    expect(regionEvents(events, "latam-north", "lumina", NOW).moreRegionals).toEqual([]);
+    expect(regionEvents(events, "north-america", "aacc", NOW).moreRegionals).toEqual([]);
   });
 
   it("shows only the page's game", () => {
@@ -453,6 +462,19 @@ describe("the page's markup", () => {
     expect(band).toContain(">Asia Events</h2>");
     expect(band).toContain("No events listed for Asia yet.");
     expect(band).not.toContain("Next Major");
+  });
+
+  it("folds the later regionals under the next one, behind a Show more button", () => {
+    const band = html(<RegionBand region="latam-north" name="Latin America North" shown={regionEvents(events, "latam-north", "aacc", NOW)} game="aacc" today="2026-12-01" now={NOW} />);
+    expect(band).toContain("Show more (2)");
+    expect(band).toMatch(/<button type="button" class="show-more-button" aria-expanded="false" aria-controls="([^"]+)"/);
+    const controls = /aria-controls="([^"]+)"/.exec(band)![1];
+    expect(band).toContain(`<div id="${controls}" class="reveal" inert=""`);
+    // The folded cards come after the next regional and before the button.
+    expect(band.indexOf("Winter Clash Example")).toBeLessThan(band.indexOf("Example Regional Showdown"));
+    expect(band.indexOf("Spring Clash Example")).toBeLessThan(band.indexOf("Show more (2)"));
+    // No button where there is only one regional.
+    expect(html(<RegionBand region="north-america" name="North America" shown={regionEvents(events, "north-america", "aacc", NOW)} game="aacc" today="2026-12-01" now={NOW} />)).not.toContain("show-more");
   });
 
   it("shows the error and a retry when loading fails", () => {

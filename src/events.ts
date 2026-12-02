@@ -90,6 +90,8 @@ export interface RegionEvents {
   nextMajor?: PublicEvent;
   /** The same for regionals. */
   nextRegional?: PublicEvent;
+  /** The regionals after that one, soonest first: shown under it on request ("Show more"). */
+  moreRegionals: PublicEvent[];
   /** The same for one-off online events. */
   nextOnline?: PublicEvent;
   /** Every series in the region, by name. Series never end. */
@@ -102,21 +104,22 @@ export interface RegionEvents {
  * One region's band for one game: the next standalone major, regional and online event, and
  * the series by name. An event listed for several games is in each game's band. Standalone
  * events that are over at `now` are left out, and so is one with no start_at, which the rules
- * never let through. Past events, and the ones behind each slot's next, are not shown, as on
- * meltysite.
+ * never let through. Past events, and the majors and online events behind each slot's next,
+ * are not shown, as on meltysite. The regionals behind the next one are kept, soonest first,
+ * for the band's "Show more", and counted, since the band can show them.
  */
 export function regionEvents(events: readonly PublicEvent[], region: RegionId, game: Game, now: number): RegionEvents {
   const here = events.filter((event) => event.region === region && event.games.includes(game) && !isOver(event, now));
-  const soonest = (type: EventType) =>
+  const upcoming = (type: EventType) =>
     here
       .filter((event) => isStandalone(event) && event.type === type && event.start_at !== undefined)
-      .sort((a, b) => (a.start_at! < b.start_at! ? -1 : a.start_at! > b.start_at! ? 1 : byName(a, b)))[0];
-  const nextMajor = soonest("major");
-  const nextRegional = soonest("regional");
-  const nextOnline = soonest("online");
+      .sort((a, b) => (a.start_at! < b.start_at! ? -1 : a.start_at! > b.start_at! ? 1 : byName(a, b)));
+  const nextMajor = upcoming("major")[0];
+  const [nextRegional, ...moreRegionals] = upcoming("regional");
+  const nextOnline = upcoming("online")[0];
   const series = sortSeries(here.filter((event) => !isStandalone(event)), game, now);
   const slots = [nextMajor, nextRegional, nextOnline].filter(Boolean).length;
-  return { nextMajor, nextRegional, nextOnline, series, count: slots + series.length };
+  return { nextMajor, nextRegional, moreRegionals, nextOnline, series, count: slots + moreRegionals.length + series.length };
 }
 
 export interface RegionTab {

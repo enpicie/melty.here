@@ -3,7 +3,7 @@
  * its own path (games.ts: /aacc, /lumina), picked in the sidebar (GameNav). Region pills
  * pick the one region whose band shows; the band holds the region's next major, next
  * regional and next online event as cards and its series as rows, and a slot with no event
- * shows nothing. A card or row opens the event's modal. Added for melty.here: the game
+ * shows nothing. The regionals after the next one fold out under it ("Show more"). A card or row opens the event's modal. Added for melty.here: the game
  * navigation, the one-off online slot, and Discord invites served on request (DiscordButton).
  */
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { ItemCard } from "./components/ItemCard.tsx";
 import { ModalBody } from "./components/Modal.tsx";
 import { ExternalLink, Panel, SITE_NAME } from "./components/Page.tsx";
 import { SectionBand } from "./components/SectionBand.tsx";
+import { ShowMore } from "./components/ShowMore.tsx";
 import { SiteLinks } from "./components/SiteLinks.tsx";
 import { SubGroup } from "./components/SubGroup.tsx";
 import { dateBlock, eventLabel, fetchEvents, localToday, nextSeriesStart, organizerProfileUrl, proximityLine, regionEvents, regionTabs, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
@@ -188,7 +189,15 @@ export function RegionBand({ region, name, shown, game, today, now }: { region: 
           <SubGroup label="Next Major" items={slot(shown.nextMajor)}>
             {(event) => <EventCard key={event.id} event={event} titleId={`events-${region}-major`} today={today} />}
           </SubGroup>
-          <SubGroup label="Next Regional" items={slot(shown.nextRegional)}>
+          <SubGroup
+            label="Next Regional"
+            items={slot(shown.nextRegional)}
+            footer={
+              <ShowMore items={shown.moreRegionals}>
+                {(event, at) => <EventCard key={event.id} event={event} titleId={`events-${region}-regional-${at + 1}`} today={today} />}
+              </ShowMore>
+            }
+          >
             {(event) => <EventCard key={event.id} event={event} titleId={`events-${region}-regional`} today={today} />}
           </SubGroup>
           <SubGroup label="Next Online" items={slot(shown.nextOnline)}>

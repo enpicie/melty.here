@@ -4,7 +4,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { defineConfig, type Connect, type Plugin } from "vite";
 import { fixtureItems } from "./dev/fixture.ts";
-import { publish, type RawItem } from "./src/shared/publish.ts";
+import { publish, type Published, type RawItem } from "./src/shared/publish.ts";
+import type { EventsFile } from "./src/shared/events.ts";
 import { GAME_PATHS } from "./src/games.ts";
 
 /**
@@ -13,20 +14,28 @@ import { GAME_PATHS } from "./src/games.ts";
  *   - GET  /events.json  sample table items, published by src/shared/publish.ts exactly as
  *                        the publisher Lambda will: dev/events.local.json (yours, git-ignored,
  *                        a JSON list of teatime items) when it exists, read on every request so
- *                        edits show on reload; otherwise dev/fixture.ts, dated from now;
+ *                        edits show on reload; otherwise dev/fixture.ts, dated from now. The
+ *                        local file may instead be an events.json as published (saved from
+ *                        melty.here/events.json): served as it is, with no invites;
  *   - POST /api/invite   {"id": "..."} -> {"url": "..."} from the same publish, 404 otherwise.
  * Neither is in the build: production's events.json comes from the publisher, and its
  * invite endpoint checks Turnstile first.
  */
 const LOCAL_EVENTS = "dev/events.local.json";
 
-/** The sample, published: your local items when the file exists, else the committed fixture. */
-function sample() {
+/**
+ * The sample, published: your local file when it exists, else the committed fixture. A local
+ * list of teatime items is published here; a local events.json that is already published
+ * (an object with an `events` list) is served unchanged, and has no invites to hand out.
+ */
+function sample(): Published {
   const now = Date.now();
   const local = resolve(import.meta.dirname, LOCAL_EVENTS);
-  const items = existsSync(local) ? (JSON.parse(readFileSync(local, "utf8")) as RawItem[]) : fixtureItems(now);
-  if (!Array.isArray(items)) throw new Error("it must be a JSON list of teatime items");
-  return publish(items, now);
+  if (!existsSync(local)) return publish(fixtureItems(now), now);
+  const data = JSON.parse(readFileSync(local, "utf8")) as unknown;
+  if (Array.isArray(data)) return publish(data as RawItem[], now);
+  if (data && typeof data === "object" && Array.isArray((data as { events?: unknown }).events)) return { file: data as EventsFile, invites: {}, skipped: 0 };
+  throw new Error("it must be a JSON list of teatime items, or a published events.json");
 }
 
 function localData(): Plugin {

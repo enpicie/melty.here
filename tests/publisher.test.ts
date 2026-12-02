@@ -30,12 +30,12 @@ describe("runPublisher", () => {
     const { deps, writes } = fakes();
     const summary = await runPublisher(deps, CONFIG, NOW, false);
     expect(writes.map((write) => `${write.bucket}/${write.key}`)).toEqual([`melty-here/${INVITES_KEY}`, `melty-here/${EVENTS_KEY}`]);
-    expect(summary).toEqual({ dryRun: false, items: 13, events: 9, skipped: 4, invites: 4 });
+    expect(summary).toEqual({ dryRun: false, items: 15, events: 11, skipped: 4, invites: 4 });
 
     const [invites, events] = writes;
     expect(Object.keys(JSON.parse(invites!.body)).sort()).toEqual(["live01", "reg001", "ser001", "ser003"]);
     expect(invites!.options.cacheControl).toBe("no-store");
-    expect(JSON.parse(events!.body).events).toHaveLength(9);
+    expect(JSON.parse(events!.body).events).toHaveLength(11);
     expect(events!.options).toEqual({ contentType: "application/json; charset=utf-8", cacheControl: "public, max-age=60" });
     // No invite in the public file.
     for (const invite of Object.values(JSON.parse(invites!.body) as Record<string, string>)) expect(events!.body).not.toContain(invite);
@@ -45,7 +45,7 @@ describe("runPublisher", () => {
     const { deps, writes, lines } = fakes();
     const summary = await runPublisher(deps, CONFIG, NOW, true);
     expect(writes).toEqual([]);
-    expect(summary).toEqual({ dryRun: true, items: 13, events: 9, skipped: 4, invites: 4 });
+    expect(summary).toEqual({ dryRun: true, items: 15, events: 11, skipped: 4, invites: 4 });
     expect(lines[0]).toContain("dry run: nothing written");
   });
 
