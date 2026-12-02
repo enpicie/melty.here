@@ -6,8 +6,13 @@
  */
 import { cleanEvent, isStandalone, REGION_IDS, REGION_NAMES, type EventType, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
 
-/** Where events.json lives. Same-origin by default; VITE_EVENTS_URL overrides it at build time. */
-export const EVENTS_URL: string = import.meta.env.VITE_EVENTS_URL || "/events.json";
+/**
+ * Where events.json lives: always the site's own /events.json, which the Worker serves from
+ * the private bucket (server/site.ts), and `npm run dev` from the sample. Deliberately not a
+ * build setting: a leftover VITE_EVENTS_URL build variable in Cloudflare once pointed the
+ * live page at a domain that doesn't exist.
+ */
+export const EVENTS_URL = "/events.json";
 
 export class LoadError extends Error {}
 
