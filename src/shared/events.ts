@@ -42,8 +42,17 @@ export const REGION_NAMES: Readonly<Record<RegionId, string>> = {
 /** Hosts a link may point at (a host or any subdomain of it), https only. teatime's list. */
 export const LINK_HOSTS = ["start.gg", "challonge.com", "tonamel.com", "discord.gg", "discord.com", "discordapp.com"] as const;
 
-/** Hosts an image link may point at, exactly (not subdomains), https only. */
-export const IMAGE_HOSTS = ["images.start.gg"] as const;
+/**
+ * Where an image link may point, https only, the host exactly (not subdomains):
+ *   - start.gg's image host, for icons and banners teatime reads from start.gg;
+ *   - teatime's own CloudFront distribution, for images organizers upload through the bot,
+ *     and only under its /events/ path (as in /events/<event_id>/icon-<hash>.png).
+ * If teatime's distribution changes, its new hostname goes here.
+ */
+export const IMAGE_SOURCES: readonly { host: string; pathPrefix?: string }[] = [
+  { host: "images.start.gg" },
+  { host: "d3ldhhqrsu14uu.cloudfront.net", pathPrefix: "/events/" },
+];
 
 /** The longest text each field keeps, in characters; longer text is cut. teatime's caps. */
 export const TEXT_CAPS = { name: 80, organizer_name: 80, frequency: 60, description: 500 } as const;
@@ -120,7 +129,7 @@ export function cleanText(value: unknown, cap: number): string | undefined {
   return chars.length > cap ? chars.slice(0, cap).join("").trimEnd() : chars.join("");
 }
 
-function cleanHttpsLink(value: unknown, allowed: (host: string) => boolean): string | undefined {
+function cleanHttpsLink(value: unknown, allowed: (url: URL) => boolean): string | undefined {
   if (typeof value !== "string" || value.length > MAX_LINK_LENGTH) return undefined;
   let url: URL;
   try {
@@ -129,17 +138,17 @@ function cleanHttpsLink(value: unknown, allowed: (host: string) => boolean): str
     return undefined;
   }
   if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
-  return allowed(url.hostname) ? url.href : undefined;
+  return allowed(url) ? url.href : undefined;
 }
 
 /** The link, normalised, when it is https on one of LINK_HOSTS with no login or port. */
 export function cleanLink(value: unknown): string | undefined {
-  return cleanHttpsLink(value, (host) => LINK_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`)));
+  return cleanHttpsLink(value, ({ hostname }) => LINK_HOSTS.some((allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`)));
 }
 
-/** The image link, normalised, when it is https on one of IMAGE_HOSTS exactly with no login or port. */
+/** The image link, normalised, when it is https on one of IMAGE_SOURCES (host exactly, under its path) with no login or port. */
 export function cleanImageLink(value: unknown): string | undefined {
-  return cleanHttpsLink(value, (host) => isOneOf(IMAGE_HOSTS, host));
+  return cleanHttpsLink(value, ({ hostname, pathname }) => IMAGE_SOURCES.some((source) => hostname === source.host && (!source.pathPrefix || pathname.startsWith(source.pathPrefix))));
 }
 
 /**

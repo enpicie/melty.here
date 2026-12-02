@@ -57,6 +57,33 @@ export function isOver(event: PublicEvent, now: number): boolean {
 
 const byName = (a: PublicEvent, b: PublicEvent) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
+/** A tournament series: its event link is on start.gg (a tournament page or a short link to one). */
+export function isTournament(event: PublicEvent): boolean {
+  if (!event.event_url) return false;
+  try {
+    const host = new URL(event.event_url).hostname;
+    return host === "start.gg" || host.endsWith(".start.gg");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The online series in the order the band lists them:
+ *   1. tournaments with a session for this game still ahead, soonest first;
+ *   2. the other tournaments;
+ *   3. everything else.
+ * By name within a group (and between equal dates).
+ */
+export function sortSeries(series: readonly PublicEvent[], game: Game, now: number): PublicEvent[] {
+  const keyed = series.map((event) => {
+    const next = isTournament(event) ? nextSeriesStart(event, game, now) : undefined;
+    return { event, next, rank: next ? 0 : isTournament(event) ? 1 : 2 };
+  });
+  keyed.sort((a, b) => a.rank - b.rank || (a.next && b.next && a.next !== b.next ? (a.next < b.next ? -1 : 1) : 0) || byName(a.event, b.event));
+  return keyed.map(({ event }) => event);
+}
+
 /** What one region's band shows (meltysite's events design, plus the one-off online slot). */
 export interface RegionEvents {
   /** The soonest major that isn't over. The `Next Major` slot holds only this. */
@@ -87,7 +114,7 @@ export function regionEvents(events: readonly PublicEvent[], region: RegionId, g
   const nextMajor = soonest("major");
   const nextRegional = soonest("regional");
   const nextOnline = soonest("online");
-  const series = here.filter((event) => !isStandalone(event)).sort(byName);
+  const series = sortSeries(here.filter((event) => !isStandalone(event)), game, now);
   const slots = [nextMajor, nextRegional, nextOnline].filter(Boolean).length;
   return { nextMajor, nextRegional, nextOnline, series, count: slots + series.length };
 }

@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fixtureItems, fixturePublished } from "../dev/fixture.ts";
 import { EventDetails, EventsView, pageTitle, RegionBand, SeriesCard, type EventsLoad } from "../src/Events.tsx";
-import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, nextSeriesStart, proximityLine, regionEvents, shortDate, whenLine } from "../src/events.ts";
+import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, isTournament, nextSeriesStart, proximityLine, regionEvents, shortDate, sortSeries, whenLine } from "../src/events.ts";
 import { gameFromPath, pathForGame } from "../src/games.ts";
 import { InviteError, requestInvite } from "../src/invite.ts";
 import { cleanEvent, discordInviteCode, type Game } from "../src/shared/events.ts";
@@ -109,6 +109,18 @@ describe("cleanEvent: links and the rest", () => {
     expect(cleanEvent(major({ icon_url: "https://images.start.gg/images/x.png" }))?.icon_url).toBe("https://images.start.gg/images/x.png");
   });
 
+  it("keeps images from start.gg and from teatime's CloudFront uploads, and no other host", () => {
+    const upload = "https://d3ldhhqrsu14uu.cloudfront.net/events/e0geii/icon-8ea827103a4280fe.png";
+    expect(cleanEvent(major({ icon_url: upload, banner_url: upload }))).toMatchObject({ icon_url: upload, banner_url: upload });
+    expect(cleanEvent(major({ icon_url: "https://images.start.gg/images/tournament/1/image-x.png" }))?.icon_url).toBe("https://images.start.gg/images/tournament/1/image-x.png");
+    for (const bad of [
+      "https://d3ldhhqrsu14uu.cloudfront.net/other/icon.png", // outside /events/
+      "http://d3ldhhqrsu14uu.cloudfront.net/events/e0geii/icon.png", // not https
+      "https://evil.cloudfront.net/events/e0geii/icon.png", // another distribution
+      "https://x.d3ldhhqrsu14uu.cloudfront.net/events/e0geii/icon.png", // a subdomain
+    ]) expect(cleanEvent(major({ icon_url: bad }))).not.toHaveProperty("icon_url");
+  });
+
   it("gives the same output on a second pass", () => {
     for (const event of events) expect(cleanEvent(event)).toEqual(event);
   });
@@ -202,6 +214,39 @@ describe("regionEvents", () => {
     expect(regionEvents(events, "emea", "lumina", NOW).nextRegional?.id).toBe("reg001");
     expect(regionEvents(events, "emea", "aacc", NOW).nextRegional).toBeUndefined();
     expect(regionEvents(events, "emea", "aacc", NOW).series.map((event) => event.id)).toEqual(["ser002"]);
+  });
+});
+
+describe("the order of online series", () => {
+  const make = (id: string, name: string, extra: Record<string, unknown> = {}) => cleanEvent(series({ id, name, games: ["aacc"], ...extra }))!;
+  const tournament = { event_url: "https://www.start.gg/tournament/x" };
+  const ahead = (iso: string) => ({ ...tournament, current_dates: { aacc: { start_at: iso } } });
+
+  it("lists tournaments with a session ahead first (soonest first), then other tournaments, then the rest", () => {
+    const list = [
+      make("o00001", "Alpha Casuals"),
+      make("t00001", "Beta Weekly", tournament),
+      make("u00002", "Gamma Monthly", ahead("2026-12-20T00:00:00Z")),
+      make("u00001", "Zeta Nights", ahead("2026-12-05T00:00:00Z")),
+      make("p00001", "Delta Past", ahead("2026-11-20T00:00:00Z")),
+      make("c00001", "Epsilon Community", { event_url: "https://challonge.com/communities/x" }),
+    ];
+    expect(sortSeries(list, "aacc", NOW).map((event) => event.name)).toEqual([
+      "Zeta Nights", // upcoming, soonest
+      "Gamma Monthly", // upcoming
+      "Beta Weekly", // tournament, nothing ahead
+      "Delta Past", // tournament, its session has passed
+      "Alpha Casuals", // not a tournament
+      "Epsilon Community", // a link, but not start.gg
+    ]);
+  });
+
+  it("judges \"upcoming\" by the page's game", () => {
+    const both = cleanEvent(series({ id: "b00001", name: "Both", games: ["aacc", "lumina"], ...tournament, current_dates: { lumina: { start_at: "2026-12-20T00:00:00Z" } } }))!;
+    const other = make("a00001", "Another", ahead("2026-12-10T00:00:00Z"));
+    expect(sortSeries([both, other], "aacc", NOW).map((event) => event.name)).toEqual(["Another", "Both"]);
+    expect(isTournament(both)).toBe(true);
+    expect(isTournament(make("n00001", "No link"))).toBe(false);
   });
 });
 
