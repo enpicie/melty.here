@@ -1,7 +1,7 @@
 name: Test
 
 # Every push and pull request: the same checks as `npm run check`. Deploys only happen on a
-# version tag (release.yml). The site itself is built and served by Cloudflare Pages.
+# version tag (release.yml). The site itself is built and deployed by Cloudflare Workers Builds.
 on:
   push:
     branches:

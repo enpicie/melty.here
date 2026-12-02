@@ -5,7 +5,7 @@
  *
  *   meltyhere-public  / events.json   what the page reads; served as a static file
  *   meltyhere-private / invites.json  Discord invites by event id; read only by the
- *                                     invite endpoint (functions/api/invite.ts)
+ *                                     invite endpoint (server/invite.ts)
  *
  * The conversion is src/shared/publish.ts, the one the dev site and the tests run.
  *

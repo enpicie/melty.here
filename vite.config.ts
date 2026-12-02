@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { defineConfig, type Connect, type Plugin } from "vite";
@@ -82,10 +82,10 @@ function localData(): Plugin {
 }
 
 /**
- * Each game's page is the same index.html at its own path (dist/aacc/index.html,
- * dist/lumina/index.html), so /aacc and /lumina load on any static host, reload included,
- * with no single-page fallback. The page reads the path to pick its tab (src/games.ts).
- * `npm run dev` and `npm run preview` already serve index.html for any path.
+ * Each game's page is the same index.html under its own name (dist/aacc.html,
+ * dist/lumina.html), so /aacc and /lumina load on Cloudflare (Workers static assets serve
+ * /aacc from aacc.html with no redirect), reload included. The page reads the path to pick
+ * its game (src/games.ts). `npm run dev` and `npm run preview` serve index.html for any path.
  */
 function gamePages(): Plugin {
   let outDir = "dist";
@@ -94,10 +94,7 @@ function gamePages(): Plugin {
     apply: "build",
     configResolved: (config) => void (outDir = config.build.outDir),
     closeBundle: () => {
-      for (const segment of Object.values(GAME_PATHS)) {
-        mkdirSync(resolve(outDir, segment), { recursive: true });
-        copyFileSync(resolve(outDir, "index.html"), resolve(outDir, segment, "index.html"));
-      }
+      for (const segment of Object.values(GAME_PATHS)) copyFileSync(resolve(outDir, "index.html"), resolve(outDir, `${segment}.html`));
     },
   };
 }

@@ -1,5 +1,5 @@
 /**
- * The invite endpoint (server/invite.ts, served by functions/api/invite.ts), with R2 and
+ * The invite endpoint (server/invite.ts, routed by worker/index.ts), with R2 and
  * Turnstile faked: what it hands out, and every way it refuses.
  */
 import { describe, expect, it, vi } from "vitest";

@@ -1,7 +1,6 @@
 /**
- * The invite endpoint's logic (POST /api/invite), kept apart from the Pages Function wrapper
- * (functions/api/invite.ts) so it is tested without Cloudflare. It lives outside functions/
- * because Pages turns every file in there into a route.
+ * The invite endpoint's logic (POST /api/invite), kept apart from the Worker that routes to it
+ * (worker/index.ts) so it is tested without Cloudflare.
  *
  * A visitor's browser sends {"id": "<event id>", "token": "<Turnstile token>"}. The token is
  * checked with Cloudflare first; only then is that one event's invite read from the private

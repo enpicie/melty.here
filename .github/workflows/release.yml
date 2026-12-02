@@ -12,7 +12,7 @@ permissions:
 
 # meltysite's config -> test -> deploy, for the one piece on AWS: the publisher Lambda that
 # turns teatime's table into the site's files in Cloudflare R2 (terraform/publisher). The site
-# and its invite endpoint are on Cloudflare Pages, which builds from main on its own
+# and its invite endpoint are a Cloudflare Worker (wrangler.jsonc) that Workers Builds builds
 # (docs/cloudflare-runbook.md), so nothing here builds or uploads the site.
 jobs:
   config:

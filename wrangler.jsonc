@@ -1,0 +1,30 @@
+// The Cloudflare Worker that serves melty.here (Workers Builds runs `npx wrangler deploy` after
+// `npm run build`): the built site in dist/ as static assets, and the invite endpoint
+// (worker/index.ts) on /api/*. Docs: https://developers.cloudflare.com/workers/static-assets/
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must match the Worker's name in the Cloudflare dashboard.
+  "name": "melty-here",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Only the invite endpoint runs code; every page, script and the event images are served
+    // as files without invoking the Worker.
+    "run_worker_first": ["/api/*"],
+    // /aacc and /lumina are dist/aacc.html and dist/lumina.html; any other path that isn't a
+    // file gets the page, which opens AACC and rewrites the address.
+    "not_found_handling": "single-page-application"
+  },
+
+  // The private bucket the publisher Lambda writes invites.json to. It must exist before the
+  // first deploy (docs/cloudflare-runbook.md, step 1). Never give this bucket public access.
+  "r2_buckets": [{ "binding": "INVITES", "bucket_name": "meltyhere-private" }],
+
+  // TURNSTILE_SECRET_KEY is a secret, set in the dashboard (Settings → Variables and Secrets),
+  // not here. Secrets survive deploys.
+
+  "observability": { "enabled": true }
+}
