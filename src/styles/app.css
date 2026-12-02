@@ -1,17 +1,89 @@
 /* melty.here's own layout, on top of meltysite's tokens and views (site.css, views.css).
-   Wide: meltysite's sidebar, holding the game links. Phone: the sidebar becomes a top bar
-   with the games as tabs, side by side, with no Menu button to open. */
+   No sidebar: one centred column, the game tabs sitting on the top edge of the panel like
+   folder tabs, the current one joined to it. The same at every width. */
 .stage { align-content: start; }
 /* The revealed Discord link's wrapper takes no box of its own. */
 .contents { display: contents; }
 
-@media (max-width: 720px) {
-  .game-side { padding-top: 0; padding-bottom: 0; }
-  /* Always shown: there is nothing to fold away, so no Menu button. */
-  .game-side .sidelinks { display: flex; gap: 0; }
-  .game-side .navlink {
-    flex: 1 1 0; justify-content: center;
-    border-left: 0; border-bottom: 3px solid transparent; background: none;
-  }
-  .game-side .navlink[aria-current="page"] { border-bottom-color: var(--accent); background: none; }
+/* The column: as wide as the panel, which keeps its own max-width (views.css .panel.wide). */
+.board { width: 100%; max-width: 1040px; display: grid; }
+
+/* ---- the game tabs ----
+   Larger than the pills inside the panel, so the game reads first. A resting tab is muted
+   text on the page; the current one takes the panel's fill and frame with no bottom edge,
+   so it and the panel read as one piece, with the accent along its top. */
+.game-tabs { display: flex; gap: 6px; position: relative; z-index: 1; }
+.game-tab {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 52px; padding: 0 28px; margin-bottom: -1px;
+  font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: .14em;
+  text-transform: uppercase; text-decoration: none; color: var(--muted);
+  border: 1px solid transparent; border-bottom: 0; border-top-width: 3px;
+}
+.game-tab:hover { color: var(--ink); background: var(--hover); }
+.game-tab[aria-current="page"] {
+  color: var(--ink); background: var(--panel);
+  border-color: var(--edge); border-top-color: var(--accent);
+}
+.game-tab:focus-visible { outline-offset: -4px; }
+@media (max-width: 560px) {
+  .game-tab { flex: 1 1 0; padding: 0 12px; min-height: 48px; font-size: 15px; }
+}
+
+/* ---- cards: a bit bigger than meltysite's, one per line ----
+   Every slot and every series is a card here (series have their icon too), so they run full
+   width as one list rather than two-up. Larger boxes, padding and type than views.css, at
+   each of its widths. */
+.item-card { flex-basis: 100%; padding: 16px 18px; gap: 16px; }
+.item-heading { font-size: 20px; line-height: 1.25; }
+.item-sub { font-size: 14px; }
+.event-box { width: 88px; }
+.date-day { font-size: 26px; }
+.date-month, .date-through { font-size: 12px; }
+@media (max-width: 900px) {
+  .item-card { gap: 12px; }
+  .event-box { width: 76px; }
+  .date-day { font-size: 22px; }
+}
+@media (max-width: 560px) {
+  .item-card { padding: 14px; }
+  .item-heading { font-size: 18px; }
+  .item-sub { font-size: 13px; }
+  /* 60px: the date block's three lines fit with room. */
+  .event-box { width: 60px; }
+  .date-day { font-size: 17px; }
+  .date-month, .date-through { font-size: 10px; }
+}
+
+/* ---- the modal: optically centred, with the event's banner across its top ----
+   meltysite anchors its modal near the top (its Discord modal swaps tabs and mustn't move);
+   here a modal holds one event and never changes size while open, so it is centred, and
+   lifted a little above the true middle (optical centring: a box at the exact centre reads
+   as sitting low). The dialog is centred in the screen less 10vh at the bottom, which puts
+   its middle 5vh above the screen's. A tall one still fits: the body scrolls, not the page. */
+.modal { inset: 0 0 10vh; margin: auto; max-height: calc(90dvh - 32px); }
+.modal-body { max-height: calc(90dvh - 34px); }
+/* The banner runs to the modal's edges: the body's padding is taken back on three sides.
+   start.gg banners carry text (names, dates, sponsors) and come in their own shapes (2:1 and
+   16:9 seen so far), so one is shown whole at its own ratio rather than cropped to a fixed
+   one. Until it loads it holds a 2:1 space, so the modal doesn't jump. Only an unusually
+   tall image is cropped, past the smaller of 320px and 35% of the screen, so the details
+   stay in view. */
+.modal-banner {
+  display: block; width: calc(100% + 52px); max-width: none; margin: -26px -26px 0;
+  height: auto; aspect-ratio: auto 2 / 1; max-height: min(320px, 35vh); object-fit: cover;
+  background: var(--stage); border-bottom: 1px solid var(--line-soft);
+}
+@media (max-width: 560px) {
+  /* A phone needs the height more than the lift: true centre, the whole screen to use. */
+  .modal { inset: 0; max-height: calc(100dvh - 32px); }
+  .modal-body { max-height: calc(100dvh - 34px); }
+  .modal-banner { width: calc(100% + 36px); margin: -18px -18px 0; }
+}
+/* The narrowest phones (320px and up to 420px): side by side, the two boxes left the name
+   about 55px and broke it mid-word. Here the boxes go on a top row with the badge and how
+   close it is beside them, and the name and description take the card's whole width. */
+@media (max-width: 420px) {
+  .item-card { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "media meta" "text text"; align-items: center; row-gap: 12px; }
+  .item-card .item-meta { justify-content: flex-end; text-align: right; }
 }

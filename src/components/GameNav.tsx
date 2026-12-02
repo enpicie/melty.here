@@ -1,8 +1,8 @@
 /**
- * The game navigation: meltysite's sidebar (site-shared/SiteNav.tsx) on a wide screen, one
- * link per game with the current one marked. No site name: the page doesn't show one (the
- * browser's title still carries it). On a phone (views.css's 720px) it is a top bar with the
- * games side by side as tabs, with no Menu button: two links fit, and both stay one tap away.
+ * The game navigation: one large tab per game, sitting on the top edge of the main panel like
+ * folder tabs, the current one joined to the panel. The same on every width; on a phone the
+ * tabs share the width evenly. No site name: the page doesn't show one (the browser's title
+ * still carries it).
  *
  * They are real links (/aacc, /lumina), so they open in a new tab, copy and share like any
  * link. A plain click switches the game in place and adds a history entry, so Back returns
@@ -27,15 +27,13 @@ export function GameNav({ current, onGame }: { current: Game; onGame: (game: Gam
     }
   };
   return (
-    <aside className="side game-side">
-      {/* PLACEHOLDER: wording (the nav's accessible name) */}
-      <nav className="sidelinks" aria-label="Games">
-        {GAMES.map((game) => (
-          <a key={game} className="navlink" href={pathForGame(game)} aria-current={game === current ? "page" : undefined} onClick={go(game)}>
-            {GAME_LABELS[game]}
-          </a>
-        ))}
-      </nav>
-    </aside>
+    // PLACEHOLDER: wording (the nav's accessible name)
+    <nav className="game-tabs" aria-label="Games">
+      {GAMES.map((game) => (
+        <a key={game} className="game-tab" href={pathForGame(game)} aria-current={game === current ? "page" : undefined} onClick={go(game)}>
+          {GAME_LABELS[game]}
+        </a>
+      ))}
+    </nav>
   );
 }

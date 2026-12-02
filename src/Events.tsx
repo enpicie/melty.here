@@ -10,12 +10,11 @@ import { useEffect, useRef, useState } from "react";
 import { FilterPills } from "./components/FilterPills.tsx";
 import { GameNav } from "./components/GameNav.tsx";
 import { ItemCard } from "./components/ItemCard.tsx";
-import { ItemRow } from "./components/ItemRow.tsx";
 import { ModalBody } from "./components/Modal.tsx";
 import { ExternalLink, Panel, SITE_NAME } from "./components/Page.tsx";
 import { SectionBand } from "./components/SectionBand.tsx";
 import { SubGroup } from "./components/SubGroup.tsx";
-import { dateBlock, fetchEvents, localToday, organizerProfileUrl, proximityLine, eventLabel, regionEvents, regionTabs, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
+import { currentSession, dateBlock, eventLabel, fetchEvents, localToday, organizerProfileUrl, proximityLine, regionEvents, regionTabs, shortDate, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
 import { GAME_LABELS, gameFromPath, pathForGame } from "./games.ts";
 import { InviteError, requestInvite } from "./invite.ts";
 import { REGION_NAMES, type Game, type PublicEvent, type RegionId } from "./shared/events.ts";
@@ -120,17 +119,18 @@ export function EventBands({ events, game, now }: { events: readonly PublicEvent
         onSelect={(id) => setRegion(id as RegionId)}
       />
       <div className="bands">
-        <RegionBand key={band.id} region={band.id} name={band.name} shown={band.shown} today={today} />
+        <RegionBand key={band.id} region={band.id} name={band.name} shown={band.shown} today={today} now={now} />
       </div>
     </>
   );
 }
 
 /** One region's band: its dated slots, then its series, or one line saying there is nothing yet. */
-export function RegionBand({ region, name, shown, today }: { region: RegionId; name: string; shown: RegionEvents; today: string }) {
+export function RegionBand({ region, name, shown, today, now }: { region: RegionId; name: string; shown: RegionEvents; today: string; now: number }) {
   const slot = (event: PublicEvent | undefined) => (event ? [event] : []);
   return (
-    <SectionBand id={`events-${region}`} index={1} name={name} count={shown.count}>
+    // PLACEHOLDER: wording ("<Region> Events")
+    <SectionBand id={`events-${region}`} index={1} name={`${name} Events`} count={shown.count}>
       {shown.count === 0 ? (
         // PLACEHOLDER: wording
         <p className="muted">No events listed for {name} yet.</p>
@@ -147,7 +147,7 @@ export function RegionBand({ region, name, shown, today }: { region: RegionId; n
             {(event) => <EventCard key={event.id} event={event} titleId={`events-${region}-online`} today={today} />}
           </SubGroup>
           <SubGroup label="Online Series" items={shown.series}>
-            {(event, at) => <EventRow key={event.id} event={event} titleId={`events-${region}-series-${at}`} />}
+            {(event, at) => <SeriesCard key={event.id} event={event} titleId={`events-${region}-series-${at}`} today={today} now={now} />}
           </SubGroup>
         </>
       )}
@@ -176,9 +176,27 @@ export function EventCard({ event, titleId, today }: { event: PublicEvent; title
   );
 }
 
-/** A series' row: its name and how often it runs. Its band already says these are the series. */
-export function EventRow({ event, titleId }: { event: PublicEvent; titleId: string }) {
-  return <ItemRow heading={event.name} note={event.frequency} titleId={titleId} content={(close) => <EventDetails event={event} titleId={titleId} onClose={close} />} />;
+/**
+ * A series' card: its icon box (the start.gg icon, or the placeholder), its name, and its
+ * description on one clamped line. The right side is its current edition while that hasn't
+ * ended (the date, and how close it is), with the frequency moving to the line under the
+ * name; otherwise the frequency, as before. Teatime refreshes the current edition daily.
+ */
+export function SeriesCard({ event, titleId, today, now }: { event: PublicEvent; titleId: string; today: string; now: number }) {
+  const session = currentSession(event, now);
+  const date = session && shortDate(session.start);
+  return (
+    <ItemCard
+      media={<EventIcon src={event.icon_url} />}
+      heading={event.name}
+      lines={date ? [event.frequency] : undefined}
+      blurb={event.description}
+      badge={date}
+      note={date ? proximityLine(session.start, today) : event.frequency}
+      titleId={titleId}
+      content={(close) => <EventDetails event={event} titleId={titleId} onClose={close} />}
+    />
+  );
 }
 
 /** The placeholder for an event with no usable icon (copied from meltysite's public/notfound.png). */
@@ -205,10 +223,20 @@ function DateBlock({ block }: { block: DateBlockText }) {
   );
 }
 
-/** The modal: game, type and when; the region; a series' organizer; the description; the links. */
+/**
+ * The banner across the top of a modal: the start.gg tournament's wide header, already checked
+ * by cleanImageLink. Decorative (the name is right under it), so no alt text. One that fails
+ * to load is left out rather than leaving an empty frame.
+ */
+function EventBanner({ src }: { src: string }) {
+  const [broken, setBroken] = useState(false);
+  return broken ? null : <img className="modal-banner" src={src} alt="" onError={() => setBroken(true)} />;
+}
+
+/** The modal: the banner, if any; game, type and when; the region; a series' organizer; the description; the links. */
 export function EventDetails({ event, titleId, onClose }: { event: PublicEvent; titleId: string; onClose: () => void }) {
   return (
-    <ModalBody titleId={titleId} title={event.name} onClose={onClose}>
+    <ModalBody titleId={titleId} title={event.name} onClose={onClose} banner={event.banner_url && <EventBanner src={event.banner_url} />}>
       <p className="muted">{whenLine(event)}</p>
       <p className="muted small">{REGION_NAMES[event.region]}</p>
       {event.organizer_name && (

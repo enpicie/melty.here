@@ -17,7 +17,7 @@
  * not this component's to impose), so the page's own content sizes and frames itself. The
  * caller decides what the slot means to a screen reader (an image that only decorates the
  * card carries alt=""); nothing here hides it. Below the two-up breakpoint views.css tightens
- * the card into the same shape as ItemRow.
+ * the card for a phone.
  */
 import type { ReactNode } from "react";
 import { ModalButton } from "./Modal.tsx";

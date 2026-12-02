@@ -44,10 +44,11 @@ export function ModalButton({ label, className, titleId, content }: { label: Rea
   );
 }
 
-/** A modal's inside: the heading (its accessible name) and Close, then the content. */
-export function ModalBody({ titleId, title, onClose, children }: { titleId: string; title: string; onClose: () => void; children: ReactNode }) {
+/** A modal's inside: an optional banner across its top, the heading (its accessible name) and Close, then the content. */
+export function ModalBody({ titleId, title, onClose, banner, children }: { titleId: string; title: string; onClose: () => void; banner?: ReactNode; children: ReactNode }) {
   return (
     <div className="modal-body">
+      {banner}
       <div className="modal-head">
         <h2 id={titleId}>{title}</h2>
         <button type="button" className="modal-close" onClick={onClose}>Close</button>

@@ -7,8 +7,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fixtureItems, fixturePublished } from "../dev/fixture.ts";
-import { EventDetails, EventsView, pageTitle, RegionBand, type EventsLoad } from "../src/Events.tsx";
-import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, proximityLine, regionEvents, whenLine } from "../src/events.ts";
+import { EventDetails, EventsView, pageTitle, RegionBand, SeriesCard, type EventsLoad } from "../src/Events.tsx";
+import { currentSession, dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, proximityLine, regionEvents, shortDate, whenLine } from "../src/events.ts";
 import { gameFromPath, pathForGame } from "../src/games.ts";
 import { InviteError, requestInvite } from "../src/invite.ts";
 import { cleanEvent, discordInviteCode, type Game } from "../src/shared/events.ts";
@@ -230,8 +230,39 @@ describe("dates, on the visitor's calendar", () => {
   it("names the event the way meltysite does, then when it is", () => {
     expect(eventLabel(byId("ser001"))).toBe("Series");
     expect(eventLabel(byId("live01"))).toBe("Online");
-    expect(whenLine(byId("ser001"))).toBe("Series · Every Monday");
+    expect(whenLine(byId("ser002"), NOW)).toBe("Series · First Wed. of the month");
     expect(whenLine(cleanEvent(major())!)).toBe("Major · Mar 14–16, 2027 · Starts 10:00 AM CDT");
+  });
+});
+
+describe("a series' current edition (teatime's current_start_at / current_end_at)", () => {
+  it("keeps the dates on a series and drops them from a standalone event", () => {
+    expect(byId("ser001").current_start_at).toBe("2026-12-07T01:00:00Z");
+    expect(byId("ser001").current_end_at).toBe("2026-12-07T05:00:00Z");
+    expect(cleanEvent(major({ current_start_at: "2027-01-01T00:00:00Z" }))).not.toHaveProperty("current_start_at");
+    // An end before the start is dropped, like any end_at.
+    expect(cleanEvent(series({ current_start_at: "2027-01-02T00:00:00Z", current_end_at: "2027-01-01T00:00:00Z" }))).not.toHaveProperty("current_end_at");
+    // teatime's synced_at is not shown, so not published.
+    expect(JSON.stringify(published.file)).not.toContain("synced_at");
+  });
+
+  it("counts as current until it ends, then falls away", () => {
+    expect(currentSession(byId("ser001"), NOW)).toEqual({ start: "2026-12-07T01:00:00Z", end: "2026-12-07T05:00:00Z" });
+    // Under way: still current.
+    expect(currentSession(byId("ser001"), Date.parse("2026-12-07T03:00:00Z"))).toBeDefined();
+    expect(currentSession(byId("ser001"), Date.parse("2026-12-07T05:00:01Z"))).toBeUndefined();
+    // The link still on a finished edition.
+    expect(currentSession(byId("ser003"), NOW)).toBeUndefined();
+    // No current dates at all.
+    expect(currentSession(byId("ser002"), NOW)).toBeUndefined();
+    // With no end, it ends when it starts.
+    expect(currentSession(cleanEvent(series({ current_start_at: "2026-12-01T17:00:00Z" }))!, NOW)).toBeUndefined();
+  });
+
+  it("puts it in the modal line, in the visitor's time", () => {
+    expect(whenLine(byId("ser001"), NOW)).toBe("Series · Every Monday · Next Dec 6, 2026 · Starts 7:00 PM CST");
+    expect(whenLine(byId("ser003"), NOW)).toBe("Series · Biweekly");
+    expect(shortDate("2026-12-07T01:00:00Z")).toBe("DEC 6");
   });
 });
 
@@ -267,8 +298,8 @@ describe("the page's markup", () => {
 
   it("shows one game's page, on North America, with both games linked by path", () => {
     const page = view({ status: "ready", events });
-    expect(page).toContain('<a class="navlink" href="/aacc" aria-current="page">AACC</a>');
-    expect(page).toContain('<a class="navlink" href="/lumina">Lumina</a>');
+    expect(page).toContain('<a class="game-tab" href="/aacc" aria-current="page">AACC</a>');
+    expect(page).toContain('<a class="game-tab" href="/lumina">Lumina</a>');
     expect(page).toContain(">AACC Events</h1>");
     expect(page).toContain("Next Major");
     expect(page).toContain("Next Online");
@@ -279,7 +310,7 @@ describe("the page's markup", () => {
 
   it("shows only that game's events on the Lumina page, a shared event included", () => {
     const page = view({ status: "ready", events }, "lumina");
-    expect(page).toContain('<a class="navlink" href="/lumina" aria-current="page">Lumina</a>');
+    expect(page).toContain('<a class="game-tab" href="/lumina" aria-current="page">Lumina</a>');
     expect(page).toContain(">Lumina Events</h1>");
     expect(page).toContain("Example Major 2027");
     expect(page).not.toContain("Example Netplay Open");
@@ -298,13 +329,49 @@ describe("the page's markup", () => {
     expect(modal).not.toContain("discord.gg");
   });
 
+  const seriesCard = (event: ReturnType<typeof byId>) => html(<SeriesCard event={event} titleId="t" today="2026-12-01" now={NOW} />);
+
+  it("draws a series as a card: icon box, name, description, and how often it runs", () => {
+    const card = seriesCard(byId("ser002"));
+    expect(card).toContain('class="item-card"');
+    expect(card).toContain('<span class="event-box"><img src="/notfound.png"');
+    expect(card).toContain("Sample Beginner Night");
+    expect(card).toContain('<span class="item-sub item-blurb">Casual sets and a small bracket for newer players.\nBring a friend.</span>');
+    expect(card).toContain('<span class="item-note">First Wed. of the month</span>');
+    // No date box: the card's right side carries the current edition instead.
+    expect(card).not.toContain("date-block");
+    expect(seriesCard({ ...byId("ser002"), icon_url: "https://images.start.gg/images/x.png" })).toContain('<img src="https://images.start.gg/images/x.png"');
+  });
+
+  it("shows a coming edition's date on the right, with the frequency moving under the name", () => {
+    const card = seriesCard(byId("ser001"));
+    expect(card).toContain('<span class="item-badge">DEC 6</span>');
+    expect(card).toContain('<span class="item-note">This weekend</span>');
+    expect(card).toContain('<span class="item-sub">Every Monday</span>');
+  });
+
+  it("falls back to the frequency when the current edition is over", () => {
+    const card = seriesCard(byId("ser003"));
+    expect(card).toContain('<span class="item-note">Biweekly</span>');
+    expect(card).not.toContain("item-badge");
+  });
+
+  it("puts the start.gg banner across the top of the modal, above the name, when there is one", () => {
+    const banner = "https://images.start.gg/images/tournament/1/image-banner.png";
+    const modal = html(<EventDetails event={{ ...byId("maj001"), banner_url: banner }} titleId="t" onClose={() => {}} />);
+    expect(modal).toContain(`<img class="modal-banner" src="${banner}" alt=""/>`);
+    expect(modal.indexOf("modal-banner")).toBeLessThan(modal.indexOf("<h2"));
+    expect(html(<EventDetails event={byId("maj001")} titleId="t" onClose={() => {}} />)).not.toContain("modal-banner");
+  });
+
   it("names a series' organizer, and no organizer on a standalone event", () => {
     expect(html(<EventDetails event={byId("ser001")} titleId="t" onClose={() => {}} />)).toContain("Organized by");
     expect(html(<EventDetails event={byId("maj001")} titleId="t" onClose={() => {}} />)).not.toContain("Organized by");
   });
 
   it("shows a slot's label only when it has an event, and a line for an empty region", () => {
-    const band = html(<RegionBand region="asia" name="Asia" shown={regionEvents(events, "asia", "aacc", NOW)} today="2026-12-01" />);
+    const band = html(<RegionBand region="asia" name="Asia" shown={regionEvents(events, "asia", "aacc", NOW)} today="2026-12-01" now={NOW} />);
+    expect(band).toContain(">Asia Events</h2>");
     expect(band).toContain("No events listed for Asia yet.");
     expect(band).not.toContain("Next Major");
   });

@@ -69,6 +69,13 @@ export interface PublicEvent {
   /** Series only (on a standalone event teatime's organizer is whoever created the record). */
   organizer_discord_id?: string;
   organizer_name?: string;
+  /**
+   * Series only: when the tournament its start.gg link leads to right now starts and ends,
+   * UTC, refreshed by teatime daily. May be in the past (the link still on a finished
+   * edition): the page shows it only while it hasn't ended.
+   */
+  current_start_at?: string;
+  current_end_at?: string;
   /** Standalone only. UTC, YYYY-MM-DDTHH:MM:SSZ. */
   start_at?: string;
   /** The same form, on or after start_at. */
@@ -169,10 +176,10 @@ export function cleanGames(value: unknown): Game[] {
  *   - left out: no usable id; a kind and type that aren't a valid pair (a missing kind
  *     included: never guessed from the type); no known game; an unknown region; no name; a
  *     series with no frequency; a standalone event with no usable start_at (no dates yet);
- *   - dropped from it: unlisted fields; the other kind's fields (a series' times, a
- *     standalone event's frequency and organizer, a standalone online event's community
- *     link); bad links and image links; a link that is a Discord invite; an end_at before
- *     start_at;
+ *   - dropped from it: unlisted fields (teatime's synced_at and timezone among them); the
+ *     other kind's fields (a series' start_at and end_at, a standalone event's frequency,
+ *     organizer and current dates, a standalone online event's community link); bad links
+ *     and image links; a link that is a Discord invite; an end before its start;
  *   - cut: text longer than TEXT_CAPS.
  */
 export function cleanEvent(raw: unknown): PublicEvent | null {
@@ -201,6 +208,12 @@ export function cleanEvent(raw: unknown): PublicEvent | null {
     event.frequency = frequency;
     optional.organizer_discord_id = cleanDiscordId(record.organizer_discord_id);
     optional.organizer_name = cleanText(record.organizer_name, TEXT_CAPS.organizer_name);
+    const current = cleanTimestamp(record.current_start_at);
+    if (current) {
+      optional.current_start_at = current;
+      const currentEnd = cleanTimestamp(record.current_end_at);
+      if (currentEnd && currentEnd >= current) optional.current_end_at = currentEnd;
+    }
   } else {
     const start = cleanTimestamp(record.start_at);
     if (!start) return null;

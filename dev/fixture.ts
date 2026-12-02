@@ -116,6 +116,10 @@ export function fixtureItems(now: number): RawItem[] {
       description: "Weekly netplay bracket, all levels welcome.",
       event_url: "https://www.start.gg/example-monday-netplay",
       community_url: "https://discord.gg/example-monday",
+      // The edition its link leads to is coming up: the card shows its date.
+      current_start_at: at(now, 6, 1),
+      current_end_at: at(now, 6, 5),
+      synced_at: at(now, 0, 9),
     }),
     item("ser002", {
       kind: "series",
@@ -135,6 +139,11 @@ export function fixtureItems(now: number): RawItem[] {
       name: "Lumina Weekly Example",
       frequency: "Biweekly",
       community_url: "https://discord.com/invite/example-weekly",
+      event_url: "https://www.start.gg/lumina-weekly-example",
+      // The link still leads to a finished edition: the card falls back to the frequency.
+      current_start_at: at(now, -3, 22),
+      current_end_at: at(now, -2, 2),
+      synced_at: at(now, 0, 9),
     }),
     // Invalid on purpose: none of these may show.
     item("old001", { type: "online", region: "north-america", name: "Pre-migration Record", frequency: "Every Friday" }),
