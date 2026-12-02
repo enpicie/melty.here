@@ -5,49 +5,42 @@ Cloudflare account, so it is yours to do once. Follow it top to bottom; each ste
 to check it worked.
 
 The site runs as a **Cloudflare Worker with static assets**, built from GitHub by Workers
-Builds (Cloudflare's current flow; Pages projects are created through the same screen now).
-`wrangler.jsonc` in the repo holds its configuration.
+Builds (Cloudflare's current Git flow). `wrangler.jsonc` in the repo holds its configuration.
+All data lives in **one private R2 bucket**, `melty-here`: the publisher writes
+`events.json` and `invites.json` there; the Worker serves `events.json` at
+`melty.here/events.json` and never serves `invites.json`.
 
-Defaults, all changeable:
-
-| Thing | Default | Where it's set |
+| Thing | Value | Where it's set |
 |---|---|---|
 | Worker name | `melty-here` | `wrangler.jsonc` `name` (must match the dashboard) |
-| Site domain | `melty.here` | Worker custom domain (step 8) |
-| Data domain | `data.melty.here` | R2 public bucket (step 4), `.env.production` |
-| Public bucket | `meltyhere-public` (holds `events.json`) | `.github/deployment.env` |
-| Private bucket | `meltyhere-private` (holds `invites.json`) | `.github/deployment.env`, `wrangler.jsonc` |
+| R2 bucket | `melty-here` (private) | `.github/deployment.env`, `wrangler.jsonc` |
 | R2 secret in AWS | `meltyhere/r2` | `.github/deployment.env` |
-
-If you rename a bucket, change those files and re-release (tag) too.
+| Turnstile site key | `0x4AAAAAAGcvKNuZX6buSon6` | `.env.production` |
+| Site domain | `melty.here` | Worker custom domain (step 6) |
 
 Dashboard labels move around; the steps follow Cloudflare's docs as of 2026-12-02 (links
-inline). Where a step is from memory rather than those docs, it says so.
+inline). Where a step is from memory, it says so.
 
 ---
 
-## 1. Turn on R2 and make the two buckets (before the first deploy)
+## 1. The R2 bucket ✔
 
-R2 needs a payment method on the account before it works (its free tier covers this site
-many times over). [R2 docs: "You must purchase R2 before you can generate an API token."](https://developers.cloudflare.com/r2/api/tokens/)
-
-1. Dashboard → **Storage & databases → R2 → Overview**. Enable R2 if asked.
-2. **Create bucket** → `meltyhere-public`.
-3. **Create bucket** → `meltyhere-private`.
-
-`wrangler.jsonc` binds `meltyhere-private`, so the Worker's first deploy fails if it doesn't
-exist yet.
+`melty-here`, created 2026-12-02. Keep it private: never add a custom domain or `r2.dev`
+access to it. `wrangler.jsonc` binds it, so it must exist before the Worker's first deploy.
 
 ## 2. Make the R2 API token the publisher uses
 
 [R2 docs: Authentication](https://developers.cloudflare.com/r2/api/tokens/)
 
-1. R2 → Overview → **API Tokens: Manage** → **Create Account API token**.
-2. Permissions: **Object Read & Write**. **Apply to specific buckets only**: both buckets.
+1. R2 → Overview → API tokens (**Manage**) → **Create Account API token** (an account token,
+   not a user one: it keeps working whoever is logged in).
+2. Permissions: **Object Read & Write**. **Apply to specific buckets only**: `melty-here`.
+   No expiry.
 3. Create, then copy before leaving the page (the secret is shown once):
    - **Access Key ID**
    - **Secret Access Key**
-   - your **Account ID** (the `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` endpoint)
+   - your **Account ID**: the part before `.r2.cloudflarestorage.com` in the bucket's
+     **S3 API** address (`https://<ACCOUNT_ID>.r2.cloudflarestorage.com/melty-here`)
 
 ## 3. Give the token to the publisher, and publish
 
@@ -67,52 +60,22 @@ Then publish once:
 aws lambda invoke --region us-east-2 --function-name meltyhere-publisher-prod --cli-binary-format raw-in-base64-out --payload file://payload.json out.json; Get-Content out.json; Remove-Item payload.json, out.json
 ```
 
-**Check:** `"dryRun":false` and `"events":3`; both buckets now hold their file. From here on,
-every teatime change publishes by itself within seconds.
+**Check:** `"dryRun":false` and `"events":3`; the bucket now holds `events.json` and
+`invites.json`. From here on, every teatime change publishes by itself within seconds.
 
-## 4. Serve `events.json` from `data.melty.here`
+## 4. Have the Turnstile secret key ready
 
-[R2 docs: Public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/),
-[Configure CORS](https://developers.cloudflare.com/r2/buckets/cors/)
+The widget exists and its site key is in `.env.production`. Keep its **Secret Key** for step 5.
+Its hostnames need `melty.here` (and the `*.workers.dev` address from step 5, to test before
+the domain is on). From memory: Dashboard → **Turnstile** → the widget → **Settings** /
+hostname management.
 
-1. R2 → `meltyhere-public` → **Settings** → **Custom Domains** → **Add** → `data.melty.here`
-   → **Connect Domain**. Wait for **Active**.
-2. Same page → **CORS Policy** → **Add CORS policy** → JSON tab:
+## 5. Create the Worker from the repo
 
-```json
-[
-  {
-    "AllowedOrigins": ["https://melty.here"],
-    "AllowedMethods": ["GET", "HEAD"],
-    "MaxAgeSeconds": 3600
-  }
-]
-```
-
-   After step 6 you'll also add the Worker's `*.workers.dev` address here, to test before the
-   domain is on.
-
-**Never** add a custom domain or `r2.dev` access to `meltyhere-private`.
-
-**Check:** https://data.melty.here/events.json shows `{"events":[...` with no `discord.gg`.
-
-## 5. Make the Turnstile widget (the bot check before an invite)
-
-From memory, not checked against the docs:
-
-1. Dashboard → **Turnstile** → **Add widget**.
-2. Name `melty.here`; Hostnames: `melty.here` (you'll add the `*.workers.dev` one after step 6).
-3. Widget mode: **Managed**. Create, and copy the **Secret Key** (for step 7). The **Site Key**
-   is already in `.env.production` (`0x4AAAAAAGcvKNuZX6buSon6`); if you ever make a new
-   widget, change it there.
-
-## 6. Create the Worker from the repo
-
-1. Dashboard → **Workers & Pages** → **Create application** → import a repository from GitHub.
-2. First time only: authorize **Cloudflare Workers & Pages** for your GitHub user, and install
-   it on the `enpicie` org (**Add GitHub account** → `enpicie` → only `melty.here`).
-   [GitHub integration docs](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/)
-3. Pick `enpicie/melty.here`. On **Set up your application**:
+1. **Workers & Pages** → **Create application** → import `enpicie/melty.here` from GitHub.
+   First time only: authorize **Cloudflare Workers & Pages** for your GitHub user and install
+   it on the `enpicie` org. [GitHub integration docs](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/)
+2. **Set up your application:**
 
 | Field | Value |
 |---|---|
@@ -120,31 +83,22 @@ From memory, not checked against the docs:
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 | Preview command | leave the default |
-| Enable Preview builds | your choice (builds branches other than `main`) |
+| Advanced settings → Build variables | `NODE_VERSION` = `22` (the only one) |
 
-4. **Advanced settings → Build variables**: `NODE_VERSION` = `22`. That's the only one: the
-   events URL and the Turnstile **site** key are public and live in the repo's
-   `.env.production`, which the build reads.
+3. **Deploy.** The log shows `npm run build`, then Wrangler uploading the assets and listing
+   the `DATA` (melty-here) and `ASSETS` bindings. There's nothing to bind in the dashboard;
+   `wrangler.jsonc` does it.
+4. Worker → **Settings → Variables and Secrets → Add** → type **Secret**, name
+   `TURNSTILE_SECRET_KEY`, value the widget's Secret Key → save / deploy. Secrets survive
+   later deploys.
+5. **Settings → Domains & Routes** shows `melty-here.<something>.workers.dev`. Add that
+   hostname to the Turnstile widget (step 4) to test there.
 
-5. **Deploy**. The log shows `npm run build`, then Wrangler uploading the assets and listing
-   the `INVITES` (meltyhere-private) and `ASSETS` bindings.
+**Check:** `https://melty-here.<something>.workers.dev/events.json` shows `{"events":[...`
+with no `discord.gg` in it; `/aacc` shows the three events; Midweek Melting → **Discord** →
+**Open Discord** appears.
 
-The R2 binding comes from `wrangler.jsonc`, so there's nothing to add for it in the dashboard
-(a binding added there would be replaced on the next deploy).
-
-## 7. The Turnstile secret, and the test address
-
-1. Worker `melty-here` → **Settings → Variables and Secrets → Add** → type **Secret**, name
-   `TURNSTILE_SECRET_KEY`, value the Secret Key from step 5 → **Deploy** / Save. Secrets
-   survive later deploys.
-2. **Settings → Domains & Routes** shows the Worker's `melty-here.<something>.workers.dev`
-   address. Add it (as `https://melty-here.<something>.workers.dev`) to the CORS policy in
-   step 4 and to the Turnstile widget's hostnames in step 5.
-
-**Check:** open `https://melty-here.<something>.workers.dev/aacc`: the three events show, and
-Midweek Melting → **Discord** → **Open Discord** appears.
-
-## 8. Put it on melty.here
+## 6. Put it on melty.here
 
 Worker `melty-here` → **Settings → Domains & Routes** → **Add** → **Custom domain** →
 `melty.here`. Cloudflare adds the DNS record; wait for it to be active.
@@ -153,13 +107,12 @@ Worker `melty-here` → **Settings → Domains & Routes** → **Add** → **Cust
 
 From then on, every push to `main` builds and deploys the site.
 
-## 9. Optional: rate-limit the invite endpoint
+## 7. Optional: rate-limit the invite endpoint
 
-Turnstile already gates every invite. For a second layer, from memory: **Security → WAF →
-Rate limiting rules** → URI path equals `/api/invite`, e.g. 10 requests per minute per IP,
-action Block. The free plan allows one such rule.
+From memory: **Security → WAF → Rate limiting rules** → URI path equals `/api/invite`,
+e.g. 10 requests per minute per IP, action Block. The free plan allows one such rule.
 
-## 10. Tell the meltysite session it can redirect
+## 8. Tell the meltysite session it can redirect
 
 Once https://melty.here works, its events nav item can point to `https://melty.here/aacc`.
 
@@ -167,15 +120,15 @@ Once https://melty.here works, its events nav item can point to `https://melty.h
 
 ## When something is wrong
 
-- **First deploy fails on the R2 binding:** `meltyhere-private` doesn't exist yet (step 1).
-- **Page says events couldn't load:** open `https://data.melty.here/events.json`. A 404 means
-  step 3 didn't publish (see the publisher log, next item); a CORS error in the browser
-  console means step 4's policy is missing this site's address.
-- **Publisher log:** CloudWatch → `/aws/lambda/meltyhere-publisher-prod`. Each run logs one
-  line of counts, never an invite. To check it without writing, invoke with `{"dryRun": true}`
-  in `payload.json` (step 3's command).
-- **Worker log:** Worker `melty-here` → **Observability** (turned on in `wrangler.jsonc`).
-- **Discord button says it couldn't check you're not a bot:** the Site Key or the widget's
-  hostnames (step 5, 7) don't match the address you're on.
+- **First deploy fails on the R2 binding:** the bucket isn't named `melty-here`, or the
+  Worker isn't named `melty-here`.
+- **Page says events couldn't load:** open `/events.json` on the site. A 503 ("not published
+  yet") means step 3 hasn't run; see the publisher log.
+- **Publisher log:** CloudWatch → `/aws/lambda/meltyhere-publisher-prod`. One line of counts
+  per run, never an invite. To check without writing, invoke with `{"dryRun": true}` in
+  `payload.json` (step 3).
+- **Worker log:** Worker `melty-here` → **Observability**.
+- **Discord button says it couldn't check you're not a bot:** the widget's hostnames don't
+  include the address you're on (step 4).
 - **Discord button says the invite isn't available:** `TURNSTILE_SECRET_KEY` is missing
-  (step 7), or step 3 hasn't run.
+  (step 5), or step 3 hasn't run.
