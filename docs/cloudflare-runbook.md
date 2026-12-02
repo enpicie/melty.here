@@ -14,7 +14,7 @@ All data lives in **one private R2 bucket**, `melty-here`: the publisher writes
 |---|---|---|
 | Worker name | `melty-here` | `wrangler.jsonc` `name` (must match the dashboard) |
 | R2 bucket | `melty-here` (private) | `.github/deployment.env`, `wrangler.jsonc` |
-| R2 secret in AWS | `meltyhere/r2` | `.github/deployment.env` |
+| R2 secret in AWS | `meltyhere/r2`, filled from the `R2_API_TOKEN` + `R2_ACCOUNT_ID` repo secrets | `.github/deployment.env` |
 | Turnstile site key | `0x4AAAAAAGcvKNuZX6buSon6` | `.env.production` |
 | Site domain | `melty.here` | Worker custom domain (step 6) |
 
@@ -36,24 +36,29 @@ access to it. `wrangler.jsonc` binds it, so it must exist before the Worker's fi
    not a user one: it keeps working whoever is logged in).
 2. Permissions: **Object Read & Write**. **Apply to specific buckets only**: `melty-here`.
    No expiry.
-3. Create, then copy before leaving the page (the secret is shown once):
-   - **Access Key ID**
-   - **Secret Access Key**
+3. Create, then copy before leaving the page (the value is shown once):
+   - the **Token value**
    - your **Account ID**: the part before `.r2.cloudflarestorage.com` in the bucket's
      **S3 API** address (`https://<ACCOUNT_ID>.r2.cloudflarestorage.com/melty-here`)
 
 ## 3. Give the token to the publisher, and publish
 
-The secret `meltyhere/r2` already exists in AWS (empty). From PowerShell with your AWS login
-(writing it to a file keeps it out of your shell history; the last line deletes the file):
+The token reaches AWS the way teatime's start.gg token does: as repo secrets, through the
+release pipeline into Secrets Manager. In GitHub, `enpicie/melty.here` → **Settings →
+Secrets and variables → Actions**, two repository secrets:
 
-```powershell
-@{ account_id = "PASTE_ACCOUNT_ID"; access_key_id = "PASTE_ACCESS_KEY_ID"; secret_access_key = "PASTE_SECRET_ACCESS_KEY" } | ConvertTo-Json -Compress | Set-Content -NoNewline -Encoding ascii r2-secret.json
-aws secretsmanager put-secret-value --region us-east-2 --secret-id meltyhere/r2 --secret-string file://r2-secret.json
-Remove-Item r2-secret.json
-```
+| Secret | Value |
+|---|---|
+| `R2_API_TOKEN` | the token's **Token value** (from step 2) |
+| `R2_ACCOUNT_ID` | the Account ID (32 hex characters) |
 
-Then publish once:
+On each release the workflow derives the S3 keys from the token (Cloudflare: the Access Key
+ID is the token's id, the Secret Access Key the SHA-256 of its value;
+`scripts/r2-credentials.ts`), and Terraform writes them to the secret `meltyhere/r2`. So you
+don't need to keep the token page's Access Key ID or Secret Access Key anywhere.
+
+Then release (a new `v*` tag; the publisher log shows the version), and publish once so the
+files exist without waiting for a teatime change:
 
 ```powershell
 '{}' | Set-Content -NoNewline -Encoding ascii payload.json

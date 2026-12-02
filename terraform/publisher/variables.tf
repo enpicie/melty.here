@@ -41,8 +41,19 @@ variable "r2_bucket" {
 }
 
 variable "r2_secret_name" {
-  description = "Secrets Manager secret holding the R2 credentials as JSON {account_id, access_key_id, secret_access_key}. Terraform creates it empty; its value is set by hand (docs/cloudflare-runbook.md) so it never enters state."
+  description = "Secrets Manager secret holding the R2 credentials as JSON {account_id, access_key_id, secret_access_key}"
   type        = string
+}
+
+variable "r2_credentials" {
+  description = "The R2 credentials JSON, base64-encoded, derived from the R2_API_TOKEN repo secret by the deploy workflow (scripts/r2-credentials.ts)"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(jsondecode(base64decode(var.r2_credentials)).access_key_id) && can(jsondecode(base64decode(var.r2_credentials)).secret_access_key) && can(jsondecode(base64decode(var.r2_credentials)).account_id)
+    error_message = "r2_credentials must be base64 of JSON with account_id, access_key_id and secret_access_key (the deploy workflow derives it from R2_API_TOKEN)."
+  }
 }
 
 variable "stream_retry_attempts" {

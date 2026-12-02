@@ -52,6 +52,12 @@ on:
         required: true
       AWS_ROLE_ARN_LAMBDA_APIGW_DDB_SQS:
         required: true
+      R2_API_TOKEN:
+        description: The Cloudflare R2 API token's value (Object Read & Write on the bucket)
+        required: true
+      R2_ACCOUNT_ID:
+        description: The Cloudflare account id the bucket and token belong to
+        required: true
 
 jobs:
   build-publisher:
@@ -117,6 +123,20 @@ jobs:
           aws_region: ${{ inputs.aws_region }}
           aws_role_arn: ${{ secrets.AWS_ROLE_ARN_S3 }}
 
+      # R2's S3 credentials from the token, per Cloudflare's docs: the token's id (from its
+      # verify endpoint) and the SHA-256 of its value. Masked in the log; Terraform stores them
+      # in the Secrets Manager secret the Lambda reads, as teatime stores its start.gg token.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Derive R2 credentials from R2_API_TOKEN
+        id: r2
+        env:
+          R2_API_TOKEN: ${{ secrets.R2_API_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: node scripts/r2-credentials.ts
+
       - name: Deploy Publisher Infrastructure via Terraform
         uses: enpicie/gh-action-workflow-terraform-run@v1.0.0
         with:
@@ -134,3 +154,4 @@ jobs:
             TF_VAR_events_table_name=${{ inputs.events_table_name }}
             TF_VAR_r2_bucket=${{ inputs.r2_bucket }}
             TF_VAR_r2_secret_name=${{ inputs.r2_secret_name }}
+            TF_VAR_r2_credentials=${{ steps.r2.outputs.r2_credentials }}
