@@ -16,7 +16,7 @@ import { SectionBand } from "./components/SectionBand.tsx";
 import { ShowMore } from "./components/ShowMore.tsx";
 import { SiteLinks } from "./components/SiteLinks.tsx";
 import { SubGroup } from "./components/SubGroup.tsx";
-import { dateBlock, eventLabel, fetchEvents, localToday, nextSeriesStart, organizerProfileUrl, proximityLine, regionEvents, regionTabs, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
+import { dateBlock, eventLabel, fetchEvents, localToday, nextSeriesStart, organizerProfileUrl, proximityLine, regionBands, whenLine, type DateBlock as DateBlockText, type RegionEvents } from "./events.ts";
 import { GAME_LABELS, gameFromPath, pathForGame } from "./games.ts";
 import { InviteError, requestInvite } from "./invite.ts";
 import { TURNSTILE_SITE_KEY, turnstileToken } from "./turnstile.ts";
@@ -151,12 +151,13 @@ function GamePanel({ load, game, now, onRetry }: { load: EventsLoad; game: Game;
 }
 
 /**
- * One game's region pills and the band they pick. North America's band shows when the tab
- * opens, as meltysite's page opens on North America.
+ * One game's region pills, busiest first, and the band they pick. The busiest region's band
+ * shows when the tab opens (meltysite opens on North America; here the active regions lead).
+ * The pick is kept by region, so it stays put if the counts reorder the pills while open.
  */
 export function EventBands({ events, game, now }: { events: readonly PublicEvent[]; game: Game; now: number }) {
   const today = localToday(new Date(now));
-  const bands = regionTabs().map((tab) => ({ ...tab, shown: regionEvents(events, tab.id, game, now) }));
+  const bands = regionBands(events, game, now);
   const [region, setRegion] = useState<RegionId>(bands[0]!.id);
   const band = bands.find((candidate) => candidate.id === region) ?? bands[0]!;
   return (
@@ -251,20 +252,29 @@ export function SeriesCard({ event, game, titleId, today, now }: { event: Public
       lines={[event.frequency]}
       blurb={event.description}
       aside={block && <NextEvent block={block} soon={proximityLine(next, today)} />}
+      className={block ? "series-card has-next" : "series-card"}
       titleId={titleId}
       content={(close) => <EventDetails event={event} game={game} titleId={titleId} onClose={close} />}
     />
   );
 }
 
-/** A series card's right side: the label, then the date box, then how close it is. */
+/**
+ * A series card's next session: the label, then the date box and how close it is. On a wide
+ * card it is the right column, stacked; on a phone (app.css) it is the card's last row, the
+ * label ("Next" only) under the icon and the box with how close it is under the text.
+ */
 function NextEvent({ block, soon }: { block: DateBlockText; soon?: string }) {
   return (
     <span className="next-event">
-      {/* PLACEHOLDER: wording */}
-      <span className="next-label">Next event</span>
-      <DateBlock block={block} />
-      {soon && <span className="item-note">{soon}</span>}
+      {/* PLACEHOLDER: wording ("Next event"; "Next" on a phone) */}
+      <span className="next-label">
+        Next<span className="next-label-rest"> event</span>
+      </span>
+      <span className="next-when">
+        <DateBlock block={block} />
+        {soon && <span className="item-note">{soon}</span>}
+      </span>
     </span>
   );
 }

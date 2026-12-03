@@ -132,6 +132,22 @@ export function regionTabs(): RegionTab[] {
   return REGION_IDS.map((id) => ({ id, name: REGION_NAMES[id] }));
 }
 
+/** A region's tab with what its band shows. */
+export interface RegionBandEvents extends RegionTab {
+  shown: RegionEvents;
+}
+
+/**
+ * Every region's band for one game, the busiest first (most events shown), so the active
+ * regions are the first pills and the page opens on the busiest. Regions with as many events
+ * as each other keep meltysite's order, so the order holds still when the counts tie.
+ */
+export function regionBands(events: readonly PublicEvent[], game: Game, now: number): RegionBandEvents[] {
+  return regionTabs()
+    .map((tab) => ({ ...tab, shown: regionEvents(events, tab.id, game, now) }))
+    .sort((a, b) => b.shown.count - a.shown.count);
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** The date, YYYY-MM-DD, a moment falls on in the visitor's own time zone. Undefined when `at` isn't a time. */

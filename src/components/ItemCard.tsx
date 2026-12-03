@@ -30,6 +30,7 @@ export function ItemCard({
   badge,
   note,
   aside,
+  className,
   titleId,
   content,
 }: {
@@ -41,6 +42,8 @@ export function ItemCard({
   note?: string;
   /** The card's right side drawn by the page, in place of the badge and note (melty.here's series cards). */
   aside?: ReactNode;
+  /** Classes added to the card's own (`item-card`), for a page's layout of one kind of card. */
+  className?: string;
   titleId: string;
   content: (close: () => void) => ReactNode;
 }) {
@@ -67,5 +70,5 @@ export function ItemCard({
       )}
     </>
   );
-  return <ModalButton label={label} className="item-card" titleId={titleId} content={content} />;
+  return <ModalButton label={label} className={className ? `item-card ${className}` : "item-card"} titleId={titleId} content={content} />;
 }

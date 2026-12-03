@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fixtureItems, fixturePublished } from "../dev/fixture.ts";
 import { EventDetails, EventsView, pageTitle, RegionBand, SeriesCard, type EventsLoad } from "../src/Events.tsx";
-import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, isTournament, nextSeriesStart, proximityLine, regionEvents, sortSeries, whenLine } from "../src/events.ts";
+import { dateBlock, eventLabel, fetchEvents, formatDates, isOver, LoadError, isTournament, nextSeriesStart, proximityLine, regionBands, regionEvents, sortSeries, whenLine } from "../src/events.ts";
 import { gameFromPath, pathForGame } from "../src/games.ts";
 import { InviteError, requestInvite } from "../src/invite.ts";
 import { cleanEvent, discordInviteCode, type Game } from "../src/shared/events.ts";
@@ -226,6 +226,27 @@ describe("regionEvents", () => {
   });
 });
 
+describe("regionBands", () => {
+  it("puts the busiest regions first, keeping meltysite's order where the counts tie", () => {
+    const bands = regionBands(events, "aacc", NOW);
+    expect(bands.map((band) => [band.id, band.shown.count])).toEqual([
+      ["north-america", 3],
+      ["latam-north", 3],
+      ["emea", 1],
+      ["south-america", 0],
+      ["asia", 0],
+    ]);
+  });
+
+  it("moves a region up as soon as it has more events", () => {
+    // Every series counts (only the next one-off of each type does), so four series make Asia the busiest.
+    const asia = (id: string) => ({ ...byId("ser001"), id, region: "asia" as const });
+    const bands = regionBands([...events, asia("a1"), asia("a2"), asia("a3"), asia("a4")], "aacc", NOW);
+    expect(bands[0]!.id).toBe("asia");
+    expect(bands.map((band) => band.id).slice(1)).toEqual(["north-america", "latam-north", "emea", "south-america"]);
+  });
+});
+
 describe("the order of online series", () => {
   const make = (id: string, name: string, extra: Record<string, unknown> = {}) => cleanEvent(series({ id, name, games: ["aacc"], ...extra }))!;
   const tournament = { event_url: "https://www.start.gg/tournament/x" };
@@ -417,7 +438,7 @@ describe("the page's markup", () => {
 
   it("draws a series as a card: icon box, name, description, and how often it runs", () => {
     const card = seriesCard(byId("ser002"));
-    expect(card).toContain('class="item-card"');
+    expect(card).toContain('class="item-card series-card"');
     expect(card).toContain('<span class="event-box"><img src="/notfound.png"');
     expect(card).toContain("Sample Beginner Night");
     expect(card).toContain('<span class="item-sub item-blurb">Casual sets and a small bracket for newer players.\nBring a friend.</span>');
@@ -430,16 +451,19 @@ describe("the page's markup", () => {
   it("labels the next session plainly: \"Next event\", then the date in a box, then how close it is", () => {
     const card = seriesCard(byId("ser001"));
     const aside = card.slice(card.indexOf('class="item-meta item-aside"'));
-    expect(aside).toMatch(/<span class="next-label">Next event<\/span><span class="event-box date-block"><span class="date-month">DEC<\/span><span class="date-day">06<\/span><\/span><span class="item-note">This weekend<\/span>/);
+    expect(aside).toMatch(/<span class="next-label">Next<span class="next-label-rest"> event<\/span><\/span><span class="next-when"><span class="event-box date-block"><span class="date-month">DEC<\/span><span class="date-day">06<\/span><\/span><span class="item-note">This weekend<\/span><\/span>/);
     // The frequency moves under the name.
     expect(card).toContain('<span class="item-sub">Every Monday</span>');
   });
 
   it("shows the frequency, and no next event, when that game's session isn't ahead", () => {
     for (const card of [seriesCard(byId("ser003")), seriesCard(byId("ser002")), seriesCard(byId("ser001"), "lumina")]) {
-      expect(card).not.toContain("Next event");
+      expect(card).not.toContain("next-label");
       expect(card).not.toContain("date-block");
+      // No last row on a phone: the card isn't marked as having a next session.
+      expect(card).toContain('class="item-card series-card"');
     }
+    expect(seriesCard(byId("ser001"))).toContain('class="item-card series-card has-next"');
     expect(seriesCard(byId("ser003"))).toContain('<span class="item-sub">Biweekly</span>');
   });
 
